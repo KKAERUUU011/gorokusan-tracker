@@ -509,15 +509,23 @@ function drawEmptyState(canvas, message){
 function drawLineChart(canvas, labels, values, opts){
   const { ctx, width, height } = setupCanvas(canvas);
   ctx.clearRect(0, 0, width, height);
-  const padL = 44, padR = 10, padT = 12, padB = 26;
+  const padL = 44, padR = 14, padB = 26;
+  const padT = opts.refLine ? 28 : 12; // 凡例をグラフの外(上)に置くため
   const plotW = width - padL - padR, plotH = height - padT - padB;
+  const dates = opts.dates || null; // ISO日付(YYYY-MM-DD)の配列があれば、日付に比例した横位置にする
+  const tsOf = (iso) => new Date(iso + "T00:00:00").getTime();
+  const t0 = dates ? tsOf(dates[0]) : 0, t1 = dates ? tsOf(dates[dates.length - 1]) : 0;
   const refVal = opts.refLine ? opts.refLine.value : null;
   const rangeValues = refVal != null ? [...values, refVal] : values;
   const rawMin = Math.min(...rangeValues), rawMax = Math.max(...rangeValues);
   const ticks = niceTicks(rawMin, rawMax, 4);
   const min = ticks[0], max = ticks[ticks.length - 1];
   const yFor = (v) => padT + plotH - ((v - min) / (max - min || 1)) * plotH;
-  const xFor = (i) => padL + (values.length === 1 ? plotW / 2 : (i / (values.length - 1)) * plotW);
+  const xFor = (i) => {
+    if(values.length === 1) return padL + plotW / 2;
+    if(dates && t1 > t0) return padL + ((tsOf(dates[i]) - t0) / (t1 - t0)) * plotW;
+    return padL + (i / (values.length - 1)) * plotW;
+  };
 
   ctx.strokeStyle = "#EFE9DA"; ctx.lineWidth = 1;
   ctx.fillStyle = "#B8AF98"; ctx.font = "9.5px 'JetBrains Mono', monospace"; ctx.textAlign = "right";
@@ -527,6 +535,38 @@ function drawLineChart(canvas, labels, values, opts){
     ctx.fillText(opts.valueFormat ? opts.valueFormat(t) : String(t), padL - 6, y + 3);
   });
 
+  // 横軸の目盛り: 月初ごと(長い期間は間引く)。短い期間は等間隔の日付
+  let xTicks = [];
+  if(dates && t1 > t0){
+    const d0 = new Date(t0), d1 = new Date(t1);
+    const months = [];
+    let cur = new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+    while(cur.getTime() <= t1){ months.push(new Date(cur)); cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1); }
+    if(months.length >= 2){
+      const maxTicks = Math.max(2, Math.floor(plotW / 56));
+      const step = Math.ceil(months.length / maxTicks);
+      months.forEach((m, k) => {
+        if((months.length - 1 - k) % step !== 0) return;
+        const x = padL + ((m.getTime() - t0) / (t1 - t0)) * plotW;
+        const label = (m.getMonth() === 0 || xTicks.length === 0) ? `${m.getFullYear()}/${m.getMonth()+1}月` : `${m.getMonth()+1}月`;
+        xTicks.push({ x, label });
+      });
+    } else {
+      const n = 3;
+      for(let k = 0; k < n; k++){
+        const t = t0 + (t1 - t0) * (k / (n - 1));
+        const d = new Date(t);
+        xTicks.push({ x: padL + (k / (n - 1)) * plotW, label: `${d.getMonth()+1}/${d.getDate()}`, edge: k === 0 ? "left" : (k === n - 1 ? "right" : null) });
+      }
+    }
+  } else {
+    const step = Math.max(1, Math.ceil(labels.length / 5));
+    labels.forEach((lb, i) => { if((labels.length - 1 - i) % step === 0) xTicks.push({ x: xFor(i), label: lb }); });
+  }
+  ctx.save();
+  xTicks.forEach(t => { ctx.strokeStyle = "#EFE9DA"; ctx.beginPath(); ctx.moveTo(t.x, padT); ctx.lineTo(t.x, padT + plotH); ctx.stroke(); });
+  ctx.restore();
+
   if(opts.refLine){
     const y = yFor(opts.refLine.value);
     ctx.save();
@@ -535,13 +575,18 @@ function drawLineChart(canvas, labels, values, opts){
     ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(width - padR, y); ctx.stroke();
     ctx.setLineDash([]);
+    // ラベルはグラフの上の凡例として表示(データと重ならない)
+    ctx.strokeStyle = opts.refLine.color || "#5C5646";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(padL, 11); ctx.lineTo(padL + 22, 11); ctx.stroke();
+    ctx.setLineDash([]);
     ctx.fillStyle = opts.refLine.color || "#5C5646";
-    ctx.font = "9.5px 'Zen Kaku Gothic New', sans-serif";
+    ctx.font = "11px 'Zen Kaku Gothic New', sans-serif";
     ctx.textAlign = "left";
-    const labelY = y - 4 > padT + 8 ? y - 4 : y + 12;
     ctx.fillText(
-      `${opts.refLine.label}${opts.valueFormat ? " " + opts.valueFormat(opts.refLine.value) : ""}`,
-      padL + 4, labelY
+      `${opts.refLine.label} ${opts.valueFormat ? opts.valueFormat(opts.refLine.value) : opts.refLine.value}`,
+      padL + 28, 15
     );
     ctx.restore();
   }
@@ -577,11 +622,10 @@ function drawLineChart(canvas, labels, values, opts){
     ctx.beginPath(); ctx.arc(x, y, 2.8, 0, Math.PI * 2); ctx.fill();
   });
 
-  ctx.fillStyle = "#8A8371"; ctx.font = "9.5px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
-  const labelStep = Math.max(1, Math.ceil(labels.length / 5));
-  labels.forEach((lb, i) => {
-    if((labels.length - 1 - i) % labelStep !== 0) return;
-    ctx.fillText(lb, xFor(i), height - 8);
+  ctx.fillStyle = "#8A8371"; ctx.font = "10px 'JetBrains Mono', monospace";
+  xTicks.forEach(t => {
+    ctx.textAlign = t.edge === "left" ? "left" : (t.edge === "right" ? "right" : "center");
+    ctx.fillText(t.label, t.x, height - 8);
   });
 }
 
@@ -787,7 +831,7 @@ function computeYieldChartData(sorted){
   for(const e of sorted){
     if(e.type !== "nav") continue;
     const d = new Date(e.date);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2,"0")}`;
     navSum[key] = (navSum[key]||0) + e.price;
     navCount[key] = (navCount[key]||0) + 1;
   }
@@ -798,7 +842,7 @@ function computeYieldChartData(sorted){
   for(const e of sorted){
     if(e.type !== "dividend") continue;
     const d = new Date(e.date);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2,"0")}`;
     divByMonth[key] = (divByMonth[key]||0) + e.amount;
   }
 
@@ -806,7 +850,7 @@ function computeYieldChartData(sorted){
   Object.keys(divByMonth).sort().forEach(key => {
     const [y, m] = key.split("-").map(Number);
     const prevDate = new Date(y, m-1, 1);
-    const prevKey = `${prevDate.getFullYear()}-${prevDate.getMonth()}`;
+    const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth()).padStart(2,"0")}`;
     const avgNav = avgNavByMonth[prevKey];
     if(avgNav == null) return;
     const shares = sharesAsOfISO(sorted, isoLocal(cutoffDateFor(y, m-1)));
@@ -950,7 +994,7 @@ function computeGoalStats(sorted, stats, livingCost){
   for(const e of sorted){
     if(e.type !== "purchase") continue;
     const d = new Date(e.date);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2,"0")}`;
     purchaseByMonth[key] = (purchaseByMonth[key] || 0) + e.shares;
   }
   const purchaseKeys = Object.keys(purchaseByMonth).sort().slice(-6);
@@ -1433,6 +1477,7 @@ function render(){
     const labels = navPoints.map(e=>fmtDate(e.date));
     const data = navPoints.map(e=>e.price);
     drawLineChart(document.getElementById("navChart"), labels, data, {
+      dates: navPoints.map(e=>e.date),
       color: "#C4632B",
       valueFormat: (v) => fmtYen(v),
       areaFill: true,
@@ -1752,6 +1797,13 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.6.2", date: "2026-11-18", items: [
+    "株価の推移グラフを見やすく改善(平均取得単価の表示をグラフの上に移動、横軸を月ごとの目盛りに統一)"
+  ]},
+  { v: "1.6.1", date: "2026-11-18", items: [
+    "年利換算利回りグラフで、11月・12月の月が先頭に並んでしまう不具合を修正",
+    "FIRE目標の到達予測で、直近6ヶ月の購入ペースが年をまたぐと正しく集計されない不具合を修正"
+  ]},
   { v: "1.6.0", date: "2026-10-28", items: [
     "「分配金の内訳(元本 / 再投資)」カードを追加(再投資の口数から生まれた分配金を色分けした積み上げ棒グラフで表示)"
   ]},
