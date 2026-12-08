@@ -438,7 +438,17 @@ body:not(.layout-edit) .user-hidden{display:none!important}
 
 
 <button type="button" class="pn-link" id="layEditLink" style="margin-bottom:0">画面の並べ替え・表示設定</button>
+<button type="button" class="pn-link" id="exportLink" style="margin-top:8px;margin-bottom:0">データを書き出す(JSON)</button>
 <button type="button" class="pn-link" id="patchNotesLink" style="margin-top:8px">更新履歴を見る</button>
+<div class="pn-overlay" id="exOverlay"><div class="pn-box">
+  <h2>データの書き出し(JSON)</h2>
+  <div class="pn-sub" id="exSub"></div>
+  <div style="font-size:12px;color:#5C5646;line-height:1.7;margin-bottom:10px">購入・分配金・株価の記録と、生活費などの設定を、1つのJSONにまとめます。バックアップや、分析(Claudeに貼り付けて質問する等)に使えます。</div>
+  <button type="button" class="pn-close" id="exCopy" style="margin-top:0">クリップボードにコピー</button>
+  <button type="button" class="pn-close" id="exSave" style="margin-top:8px;background:#fff;color:#10192E;border:1px solid #10192E">ファイルに保存</button>
+  <div id="exMsg" style="font-size:12px;color:#3D5A80;min-height:18px;margin:8px 0 0;text-align:center"></div>
+  <button type="button" class="pn-close" id="exClose" style="margin-top:6px;background:#F0ECE0;color:#5C5646">閉じる</button>
+</div></div>
 <div class="pn-overlay" id="pnOverlay"><div class="pn-box">
   <h2 id="pnTitle">アップデートのお知らせ</h2>
   <div class="pn-sub" id="pnSub"></div>
@@ -1797,6 +1807,9 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.7.0", date: "2026-12-08", items: [
+    "データの書き出し(JSON)機能を追加(ページ最下部の「データを書き出す(JSON)」から。コピーまたはファイル保存ができます)"
+  ]},
   { v: "1.6.2", date: "2026-11-18", items: [
     "株価の推移グラフを見やすく改善(平均取得単価の表示をグラフの上に移動、横軸を月ごとの目盛りに統一)"
   ]},
@@ -1936,6 +1949,70 @@ document.getElementById("layReset").onclick = ()=>{
   if(!confirm("並び順と表示設定を初期状態に戻しますか?")) return;
   layout = { order: LAYOUT_CARDS.map(c=>c[0]), hidden: [] };
   saveLayout(); applyLayout();
+};
+
+// ===== データの書き出し(JSON) =====
+function buildExportData(){
+  let living = null;
+  try{ living = localStorage.getItem(LIVING_COST_KEY); }catch(e){}
+  const list = entries.slice().sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  return {
+    app: "gorokusan-tracker",
+    app_version: APP_VERSION,
+    exported_at: new Date().toISOString(),
+    settings: {
+      living_cost_monthly: living === null || living === "" ? null : Number(living),
+      dividend_period: dividendPeriod,
+      layout: layout
+    },
+    counts: {
+      purchase: list.filter(e=>e.type==="purchase").length,
+      dividend: list.filter(e=>e.type==="dividend").length,
+      nav: list.filter(e=>e.type==="nav").length
+    },
+    entries: list
+  };
+}
+function exportJsonText(){ return JSON.stringify(buildExportData(), null, 2); }
+function openExport(){
+  const d = buildExportData();
+  document.getElementById("exSub").textContent = `購入 ${d.counts.purchase}件 / 分配金 ${d.counts.dividend}件 / 株価 ${d.counts.nav}件`;
+  document.getElementById("exMsg").textContent = "";
+  document.getElementById("exOverlay").classList.add("show");
+}
+document.getElementById("exportLink").onclick = openExport;
+document.getElementById("exClose").onclick = ()=> document.getElementById("exOverlay").classList.remove("show");
+document.getElementById("exOverlay").onclick = (e)=>{ if(e.target.id==="exOverlay") e.target.classList.remove("show"); };
+document.getElementById("exCopy").onclick = async ()=>{
+  const text = exportJsonText(), msg = document.getElementById("exMsg");
+  try{
+    await navigator.clipboard.writeText(text);
+    msg.textContent = "コピーしました。貼り付けて使えます。";
+  }catch(err){
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try{ ok = document.execCommand("copy"); }catch(e2){}
+    document.body.removeChild(ta);
+    msg.textContent = ok ? "コピーしました。貼り付けて使えます。" : "コピーできませんでした。「ファイルに保存」をお試しください。";
+  }
+};
+document.getElementById("exSave").onclick = ()=>{
+  const text = exportJsonText(), msg = document.getElementById("exMsg");
+  const t = new Date();
+  const name = `gorokusan-${t.getFullYear()}${String(t.getMonth()+1).padStart(2,"0")}${String(t.getDate()).padStart(2,"0")}.json`;
+  try{
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    msg.textContent = `${name} を保存しました(ダウンロードフォルダ)。`;
+  }catch(e){
+    msg.textContent = "保存できませんでした。「クリップボードにコピー」をお試しください。";
+  }
 };
 
 render();
