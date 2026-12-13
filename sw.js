@@ -1,4 +1,4 @@
-const CACHE_NAME = "gorokusan-v2";
+const CACHE_NAME = "gorokusan-v3";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -21,6 +21,8 @@ self.addEventListener("activate", (event) => {
 // アイコンなど滅多に変わらない静的ファイルはキャッシュ優先のままにして高速化。
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  // 他のサイト(株価を読むスプレッドシートなど)への通信はキャッシュせず、そのまま通す
+  if (!event.request.url.startsWith(self.location.origin)) return;
 
   const isHTML = event.request.mode === "navigate" ||
     event.request.headers.get("accept")?.includes("text/html") ||

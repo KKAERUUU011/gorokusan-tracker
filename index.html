@@ -1511,7 +1511,7 @@ function render(){
         const composition = (e.shares!=null && e.perUnit!=null) ? `<span style="font-weight:400;color:#8A8371;"> (${e.shares}口×${fmtYen(e.perUnit)})</span>` : "";
         valHtml = `${fmtYen(e.amount)}${composition}`;
       }
-      else if(e.type==="nav"){ iconHtml = '<div class="icon-circle" style="background:rgba(196,99,43,.14);">📈</div>'; valHtml = fmtYen(e.price); }
+      else if(e.type==="nav"){ iconHtml = '<div class="icon-circle" style="background:rgba(196,99,43,.14);">📈</div>'; valHtml = fmtYen(e.price); if(e.source==="auto") tagHtml = '<span class="reinvest-tag">自動</span>'; }
       else {
         iconHtml = '<div class="icon-circle">💰</div>';
         valHtml = `${e.shares}口 × ${fmtYen(e.price)}`;
@@ -1807,6 +1807,9 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.8.0", date: "2026-12-13", items: [
+    "株価の自動記録を追加(平日の取引終了後にアプリを開くと、その日の終値を自動で記録します。手入力した日はそちらを優先します)"
+  ]},
   { v: "1.7.0", date: "2026-12-08", items: [
     "データの書き出し(JSON)機能を追加(ページ最下部の「データを書き出す(JSON)」から。コピーまたはファイル保存ができます)"
   ]},
@@ -2017,6 +2020,65 @@ document.getElementById("exSave").onclick = ()=>{
 
 render();
 applyLayout();
+
+// ===== 株価の自動記録 =====
+// ウェブ公開したGoogleスプレッドシート(CSV: date,price)から、最新の終値を読み込む。
+// その日の株価がまだ記録されていないときだけ、自動の記録(source:"auto")として追加する。
+// 手入力で同じ日の株価を保存すると、dedupeNav により自動の記録は置き換わる。
+const PRICE_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT5QMw8ojvh1mwX7_T1rHccEqz-CdVCmTb4HQmQjQkAq7YegKtyEfqTO3aHMTaBNd0IdMVikc1e_-nB/pub?gid=1001&single=true&output=csv";  // ウェブ公開したシート(アプリ用タブ)
+const AUTO_PRICE_KEY = "gorokusan-auto-price-checked";
+const MONTHS = { Jan:1, Feb:2, Mar:3, Apr:4, May:5, Jun:6, Jul:7, Aug:8, Sep:9, Oct:10, Nov:11, Dec:12 };
+
+function parseQuoteDate(text){
+  // 例: "Dec 11, 3:30:00 PM GMT+9 · JPY"
+  const m = /([A-Z][a-z]{2})\s+(\d{1,2}),/.exec(text || "");
+  if(!m || !MONTHS[m[1]]) return null;
+  const month = MONTHS[m[1]], day = Number(m[2]);
+  const nowJst = new Date(Date.now() + 9*3600*1000);
+  let year = nowJst.getUTCFullYear();
+  if(month > nowJst.getUTCMonth() + 1) year -= 1;  // 年をまたいだ直後(1月に12月の値)
+  return `${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+}
+
+function parsePriceCsv(text){
+  const lines = (text || "").trim().split(/\r?\n/);
+  if(lines.length < 2) return null;
+  const unq = (c)=> (c || "").replace(/^"|"$/g, "").replace(/""/g, '"').trim();
+  const row = lines[1].split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(unq);
+  const date = parseQuoteDate(row[0]);
+  const price = parseFloat((row[1] || "").replace(/[¥,円\s]/g, ""));
+  if(!date || !(price > 0)) return null;
+  return { date, price };
+}
+
+async function autoFetchPrice(){
+  if(!PRICE_CSV_URL) return;
+  // 取引終了(15:30)後の平日だけ読みにいく。同じ日に何度も読みにいかない。
+  const nowJst = new Date(Date.now() + 9*3600*1000);
+  const dow = nowJst.getUTCDay();
+  const minutes = nowJst.getUTCHours()*60 + nowJst.getUTCMinutes();
+  const todayJst = nowJst.toISOString().slice(0,10);
+  if(dow === 0 || dow === 6 || minutes < 15*60+45) return;
+  let checked = null;
+  try{ checked = localStorage.getItem(AUTO_PRICE_KEY); }catch(e){}
+  if(checked === todayJst) return;
+  try{
+    const res = await fetch(PRICE_CSV_URL + (PRICE_CSV_URL.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+    if(!res.ok) return;
+    const q = parsePriceCsv(await res.text());
+    if(!q) return;
+    // 今日の終値が出ていなければ(更新待ち)、あとでもう一度読みにいく
+    if(q.date !== todayJst) return;
+    try{ localStorage.setItem(AUTO_PRICE_KEY, todayJst); }catch(e){}
+    if(entries.some(e => e.type === "nav" && e.date === q.date)) return;
+    entries.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), type: "nav", date: q.date, price: q.price, source: "auto" });
+    save();
+    render();
+  }catch(e){ /* 読めないときは何もしない(手入力はいつも通り使える) */ }
+}
+
+autoFetchPrice();
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") autoFetchPrice(); });
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {
