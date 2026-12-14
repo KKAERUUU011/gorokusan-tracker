@@ -1807,6 +1807,9 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.9.0", date: "2026-12-14", items: [
+    "アプリを開かなかった日の株価を自動で埋めるようにしました(毎日の終値を記録しておき、抜けている日だけ足します)"
+  ]},
   { v: "1.8.0", date: "2026-12-13", items: [
     "株価の自動記録を追加(平日の取引終了後にアプリを開くと、その日の終値を自動で記録します。手入力した日はそちらを優先します)"
   ]},
@@ -2077,8 +2080,51 @@ async function autoFetchPrice(){
   }catch(e){ /* 読めないときは何もしない(手入力はいつも通り使える) */ }
 }
 
-autoFetchPrice();
-document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") autoFetchPrice(); });
+// ===== 記録が抜けた日を埋める =====
+// GitHub Actions が平日の夕方に終値を prices.csv に追記している。
+// アプリを開かなかった日の株価がまだなければ、そこから自動の記録として足す。
+// 一度足した日は覚えておき、あとで消しても足し直さない。
+const PRICE_LOG_URL = "https://raw.githubusercontent.com/KKAERUUU011/gorokusan-tracker/main/prices.csv";
+const BACKFILL_DONE_KEY = "gorokusan-backfilled-dates";
+const BACKFILL_CHECKED_KEY = "gorokusan-backfill-checked-at";
+
+function parsePriceLog(text){
+  const rows = [];
+  for(const line of (text || "").trim().split(/\r?\n/).slice(1)){
+    const [date, priceText] = line.split(",");
+    const price = parseFloat(priceText);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(date || "") && price > 0) rows.push({ date, price });
+  }
+  return rows;
+}
+
+async function backfillPrices(){
+  // 読みにいくのは1時間に1回まで
+  let last = 0;
+  try{ last = Number(localStorage.getItem(BACKFILL_CHECKED_KEY)) || 0; }catch(e){}
+  if(Date.now() - last < 60*60*1000) return;
+  try{
+    const res = await fetch(PRICE_LOG_URL + "?t=" + Date.now(), { cache: "no-store" });
+    if(!res.ok) return;
+    const rows = parsePriceLog(await res.text());
+    try{ localStorage.setItem(BACKFILL_CHECKED_KEY, String(Date.now())); }catch(e){}
+    let done = [];
+    try{ done = JSON.parse(localStorage.getItem(BACKFILL_DONE_KEY) || "[]"); }catch(e){}
+    let added = 0;
+    for(const r of rows){
+      if(done.includes(r.date)) continue;
+      done.push(r.date);
+      if(entries.some(e => e.type === "nav" && e.date === r.date)) continue;
+      entries.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + r.date), type: "nav", date: r.date, price: r.price, source: "auto" });
+      added++;
+    }
+    try{ localStorage.setItem(BACKFILL_DONE_KEY, JSON.stringify(done)); }catch(e){}
+    if(added){ save(); render(); }
+  }catch(e){ /* 読めないときは何もしない */ }
+}
+
+autoFetchPrice().finally(backfillPrices);
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") autoFetchPrice().finally(backfillPrices); });
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {
