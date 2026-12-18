@@ -2,9 +2,12 @@ name: 終値を記録する
 
 on:
   schedule:
-    # 平日 16:30 と 18:30 (日本時間)。GitHub の定期実行は遅れることがあるので2回動かす
-    - cron: "30 7 * * 1-5"
-    - cron: "30 9 * * 1-5"
+    # GitHub の定期実行は数時間遅れたり飛ばされたりするので、何度か動かす。
+    # 記録済みの日は飛ばすので、何回動いても同じ日が二重に入ることはない。
+    # 平日 16:47 / 18:47 / 20:47 / 22:47 (日本時間)
+    - cron: "47 7,9,11,13 * * 1-5"
+    # 火〜土の 7:47 (日本時間)。前の日の分が抜けていれば、前日終値の行で埋める
+    - cron: "47 22 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -28,5 +31,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add prices.csv
-          git commit -m "終値を記録: $(tail -n 1 prices.csv)"
+          git commit -m "終値を記録: $(git diff --cached -U0 -- prices.csv | grep '^+[0-9]' | sed 's/^+//' | paste -sd ' ' -)"
           git push
