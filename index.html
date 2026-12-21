@@ -372,6 +372,18 @@ body:not(.layout-edit) .user-hidden{display:none!important}
     <canvas id="navChart" class="mini-chart"></canvas>
   </div>
 
+  <div class="card" id="premiumCard" style="display:none;">
+    <h2>基準価額との乖離率</h2>
+    <div class="hint" style="padding:0;margin-bottom:4px;">終値 ÷ 基準価額 − 1。プラスは基準価額より割高、マイナスは割安に買える日です。基準価額はGlobal Xの公表値(1口あたり)。</div>
+    <div class="buy-tiles">
+      <div class="bt"><div class="l">終値</div><div class="v num" id="premClose">―</div></div>
+      <div class="bt"><div class="l">基準価額</div><div class="v num" id="premNav">―</div></div>
+      <div class="bt now"><div class="l" id="premDateL">乖離率</div><div class="v num" id="premRate">―</div></div>
+    </div>
+    <canvas id="premiumChart" class="mini-chart"></canvas>
+    <div class="cash-result" id="premiumNote"></div>
+  </div>
+
   <div class="card" id="draftCard">
     <div class="row">
       <span>X投稿ドラフト</span>
@@ -1496,6 +1508,7 @@ function render(){
   } else {
     chartCard.style.display = "none";
   }
+  renderPremiumCard();
 
   const ledger = document.getElementById("ledger");
   const tabEntries = sorted.filter(e => e.type === ledgerTab);
@@ -1807,6 +1820,9 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.10.0", date: "2026-12-22", items: [
+    "「基準価額との乖離率」カードを追加(Global Xが公表する基準価額と終値の差を、最新値と推移のグラフで表示します)"
+  ]},
   { v: "1.9.0", date: "2026-12-14", items: [
     "アプリを開かなかった日の株価を自動で埋めるようにしました(毎日の終値を記録しておき、抜けている日だけ足します)"
   ]},
@@ -1881,7 +1897,7 @@ const LAYOUT_KEY = "gorokusan-layout";
 const LAYOUT_CARDS = [
   ["summaryCard","月次サマリー"],["goalCard","FIRE目標への進捗"],["coverCard","生活費カバー率"],
   ["reinvestCard","分配金再投資の内訳"],["cashCard","分配金の残高"],["buyableCard","分配金で買える口数"],["divChartCard","分配金の推移"],["divSourceCard","分配金の内訳(元本/再投資)"],
-  ["yieldChartCard","年利換算利回り"],["forecastChartCard","分配金予想"],["chartCard","株価の推移"],
+  ["yieldChartCard","年利換算利回り"],["forecastChartCard","分配金予想"],["chartCard","株価の推移"],["premiumCard","基準価額との乖離率"],
   ["draftCard","X投稿ドラフト"],["ledgerCard","記録一覧"]
 ];
 const LAYOUT_NAME = Object.fromEntries(LAYOUT_CARDS);
@@ -2123,8 +2139,97 @@ async function backfillPrices(){
   }catch(e){ /* 読めないときは何もしない */ }
 }
 
-autoFetchPrice().finally(backfillPrices);
-document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") autoFetchPrice().finally(backfillPrices); });
+
+// ===== 基準価額との乖離率 =====
+// GitHub Actions が記録している nav.csv(1口あたりの基準価額)と prices.csv(終値)を
+// 日付で突き合わせ、乖離率 = 終値 ÷ 基準価額 − 1 を出す。終値が prices.csv にない日は手入力の株価を使う。
+var NAV_LOG_URL = "https://raw.githubusercontent.com/KKAERUUU011/gorokusan-tracker/main/nav.csv";
+var PREMIUM_CACHE_KEY = "gorokusan-premium-cache";
+var PREMIUM_CHECKED_KEY = "gorokusan-premium-checked-at";
+var premiumData = null; // render() が先に呼ばれても困らないよう var にしておく
+try{ premiumData = JSON.parse(localStorage.getItem(PREMIUM_CACHE_KEY) || "null"); }catch(e){}
+renderPremiumCard();
+
+function parseNavLog(text){
+  const rows = [];
+  for(const line of (text || "").trim().split(/\r?\n/).slice(1)){
+    const [date, navText] = line.split(",");
+    const nav = parseFloat(navText);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(date || "") && nav > 0) rows.push({ date, nav });
+  }
+  return rows;
+}
+
+function computePremiumRows(){
+  if(!premiumData || !Array.isArray(premiumData.navs)) return [];
+  const closeByDate = new Map();
+  entries.filter(e => e.type === "nav" && e.price > 0).forEach(e => closeByDate.set(e.date, e.price));
+  (premiumData.closes || []).forEach(r => closeByDate.set(r.date, r.price));
+  return premiumData.navs
+    .filter(n => closeByDate.has(n.date))
+    .map(n => { const close = closeByDate.get(n.date); return { date: n.date, close, nav: n.nav, rate: (close / n.nav - 1) * 100 }; })
+    .sort((a,b) => a.date < b.date ? -1 : 1);
+}
+
+function fmtPct(v){ return (v > 0 ? "+" : "") + v.toFixed(2) + "%"; }
+
+function renderPremiumCard(){
+  const card = document.getElementById("premiumCard");
+  if(!card) return;
+  const rows = computePremiumRows();
+  if(!rows.length){ card.style.display = "none"; return; }
+  card.style.display = "block";
+  const last = rows[rows.length - 1];
+  const yen2 = (n) => "¥" + n.toLocaleString("ja-JP", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  document.getElementById("premClose").textContent = yen2(last.close);
+  document.getElementById("premNav").textContent = yen2(last.nav);
+  const d = new Date(last.date + "T00:00:00");
+  document.getElementById("premDateL").textContent = `乖離率(${d.getMonth()+1}/${d.getDate()})`;
+  const rateEl = document.getElementById("premRate");
+  rateEl.textContent = fmtPct(last.rate);
+  rateEl.style.color = last.rate > 0 ? "var(--loss)" : "#3D5A80";
+  const canvas = document.getElementById("premiumChart");
+  if(rows.length > 1){
+    canvas.style.display = "block";
+    drawLineChart(canvas, rows.map(r => fmtDate(r.date)), rows.map(r => Math.round(r.rate * 100) / 100), {
+      dates: rows.map(r => r.date),
+      color: "#3D5A80",
+      valueFormat: (v) => fmtPct(v),
+      refLine: { value: 0, label: "基準価額と同じ", color: "#8A8371" },
+    });
+  } else {
+    canvas.style.display = "none";
+  }
+  const avg = rows.reduce((s, r) => s + r.rate, 0) / rows.length;
+  const diff = last.rate - avg;
+  document.getElementById("premiumNote").innerHTML = rows.length > 1
+    ? `記録した${rows.length}日の平均は <b>${fmtPct(avg)}</b>。最新日はそれより <b>${Math.abs(diff).toFixed(2)}pt ${diff >= 0 ? "高め(割高寄り)" : "低め(割安寄り)"}</b> です。`
+    : "基準価額は夕方以降に公表され、翌朝に記録されます。日がたつと推移のグラフが出ます。";
+}
+
+async function fetchPremiumData(){
+  let last = 0;
+  try{ last = Number(localStorage.getItem(PREMIUM_CHECKED_KEY)) || 0; }catch(e){}
+  if(Date.now() - last < 60*60*1000) return;
+  try{
+    const [navRes, priceRes] = await Promise.all([
+      fetch(NAV_LOG_URL + "?t=" + Date.now(), { cache: "no-store" }),
+      fetch(PRICE_LOG_URL + "?t=" + Date.now(), { cache: "no-store" }),
+    ]);
+    if(!navRes.ok) return;
+    const navs = parseNavLog(await navRes.text());
+    const closes = priceRes.ok ? parsePriceLog(await priceRes.text()) : (premiumData && premiumData.closes) || [];
+    premiumData = { navs, closes };
+    try{
+      localStorage.setItem(PREMIUM_CACHE_KEY, JSON.stringify(premiumData));
+      localStorage.setItem(PREMIUM_CHECKED_KEY, String(Date.now()));
+    }catch(e){}
+    renderPremiumCard();
+  }catch(e){ /* 読めないときは前に読んだ分を出したまま */ }
+}
+
+autoFetchPrice().finally(backfillPrices).finally(fetchPremiumData);
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") autoFetchPrice().finally(backfillPrices).finally(fetchPremiumData); });
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {

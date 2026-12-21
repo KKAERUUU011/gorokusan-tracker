@@ -1,4 +1,4 @@
-name: 終値を記録する
+name: 終値と基準価額を記録する
 
 on:
   schedule:
@@ -6,8 +6,9 @@ on:
     # 記録済みの日は飛ばすので、何回動いても同じ日が二重に入ることはない。
     # 平日 16:47 / 18:47 / 20:47 / 22:47 (日本時間)
     - cron: "47 7,9,11,13 * * 1-5"
-    # 火〜土の 7:47 (日本時間)。前の日の分が抜けていれば、前日終値の行で埋める
-    - cron: "47 22 * * 1-5"
+    # 火〜土の 7:47 / 9:47 (日本時間)。前の日の分が抜けていれば、前日終値の行で埋める。
+    # 前の日の基準価額(朝のうちにシートへ書かれる)もここで記録する
+    - cron: "47 22,0 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -24,12 +25,12 @@ jobs:
       - run: node scripts/record-price.mjs
       - name: 変わっていればコミットする
         run: |
-          if git diff --quiet -- prices.csv; then
+          if git diff --quiet -- prices.csv nav.csv; then
             echo "変更なし"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add prices.csv
-          git commit -m "終値を記録: $(git diff --cached -U0 -- prices.csv | grep '^+[0-9]' | sed 's/^+//' | paste -sd ' ' -)"
+          git add prices.csv nav.csv
+          git commit -m "記録: $(git diff --cached -U0 -- prices.csv nav.csv | grep '^+[0-9]' | sed 's/^+//' | paste -sd ' ' -)"
           git push
