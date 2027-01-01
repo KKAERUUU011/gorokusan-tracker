@@ -161,6 +161,19 @@
 .pn-close{width:100%;background:#10192E;color:#fff;border:none;border-radius:10px;padding:11px;font-size:14px;font-weight:600;cursor:pointer;margin-top:4px}
 .pn-link{display:block;text-align:center;font-size:12px;color:#C9C2AE;background:none;border:none;margin:18px auto 24px;padding:6px 10px;cursor:pointer;text-decoration:underline}
 #patchNotesLink{margin-bottom:110px!important}
+.pn-box label.im-file{display:block;text-align:center;color:#fff;margin:0}
+.im-file-input{position:absolute;width:1px;height:1px;opacity:0;margin:0;padding:0}
+.im-file-input:focus-visible + label{outline:3px solid #C9A227}
+#imStepPick{position:relative}
+#imText{width:100%;border:1px solid #DCD5C3;border-radius:8px;padding:10px;font-size:13px;font-family:'JetBrains Mono',monospace;resize:vertical}
+.pn-box .im-sub{background:#fff;color:#10192E;border:1px solid #10192E;margin-top:8px}
+.im-table{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 10px}
+.im-table th{font-size:11px;font-weight:600;color:#5C5646;text-align:right;padding:4px 6px}
+.im-table td{text-align:right;padding:7px 6px;border-top:1px solid #DCD5C3;font-family:'JetBrains Mono',monospace}
+.im-table td:first-child{text-align:left;font-family:inherit;color:#5C5646}
+.im-note{font-size:12px;line-height:1.7;color:#5C5646;margin-bottom:10px;white-space:pre-line}
+.im-msg{font-size:12.5px;line-height:1.6;min-height:20px;margin:8px 0 0;color:#3D5A80}
+.im-msg.bad{color:#8B3A3A}
 
 body:not(.layout-edit) .user-hidden{display:none!important}
 .layout-edit .user-hidden{opacity:.4}
@@ -451,6 +464,7 @@ body:not(.layout-edit) .user-hidden{display:none!important}
 
 <button type="button" class="pn-link" id="layEditLink" style="margin-bottom:0">画面の並べ替え・表示設定</button>
 <button type="button" class="pn-link" id="exportLink" style="margin-top:8px;margin-bottom:0">データを書き出す(JSON)</button>
+<button type="button" class="pn-link" id="importLink" style="margin-top:8px;margin-bottom:0">データを読み込む(復元)</button>
 <button type="button" class="pn-link" id="patchNotesLink" style="margin-top:8px">更新履歴を見る</button>
 <div class="pn-overlay" id="exOverlay"><div class="pn-box">
   <h2>データの書き出し(JSON)</h2>
@@ -460,6 +474,26 @@ body:not(.layout-edit) .user-hidden{display:none!important}
   <button type="button" class="pn-close" id="exSave" style="margin-top:8px;background:#fff;color:#10192E;border:1px solid #10192E">ファイルに保存</button>
   <div id="exMsg" style="font-size:12px;color:#3D5A80;min-height:18px;margin:8px 0 0;text-align:center"></div>
   <button type="button" class="pn-close" id="exClose" style="margin-top:6px;background:#F0ECE0;color:#5C5646">閉じる</button>
+</div></div>
+<div class="pn-overlay" id="imOverlay"><div class="pn-box">
+  <h2>データの読み込み(復元)</h2>
+  <div class="pn-sub">書き出したJSONから、記録と設定を元に戻します</div>
+  <div id="imStepPick">
+    <input type="file" id="imFile" class="im-file-input" />
+    <label class="pn-close im-file" for="imFile">ファイルを選ぶ</label>
+    <label for="imText" style="margin-top:14px">コピーしておいた内容を貼り付ける場合</label>
+    <textarea id="imText" rows="3" placeholder="ここに貼り付け"></textarea>
+    <button type="button" class="pn-close im-sub" id="imCheckText">貼り付けた内容を確認</button>
+  </div>
+  <div id="imStepConfirm" style="display:none">
+    <table class="im-table"><thead><tr><th></th><th>今の記録</th><th>読み込む記録</th></tr></thead><tbody id="imCompare"></tbody></table>
+    <div class="im-note" id="imNote"></div>
+    <button type="button" class="pn-close" id="imApply">今の記録と入れ替える</button>
+    <button type="button" class="pn-close im-sub" id="imBack">選び直す</button>
+  </div>
+  <div id="imMsg" class="im-msg" role="status"></div>
+  <button type="button" class="pn-close im-sub" id="imUndo" style="display:none">読み込む前の記録に戻す</button>
+  <button type="button" class="pn-close" id="imClose" style="margin-top:6px;background:#F0ECE0;color:#5C5646">閉じる</button>
 </div></div>
 <div class="pn-overlay" id="pnOverlay"><div class="pn-box">
   <h2 id="pnTitle">アップデートのお知らせ</h2>
@@ -487,6 +521,19 @@ function fmtYen(n){ return "¥" + Math.round(n).toLocaleString("ja-JP"); }
 function fmtDate(d){ const dt=new Date(d); return `${dt.getFullYear()}.${String(dt.getMonth()+1).padStart(2,"0")}.${String(dt.getDate()).padStart(2,"0")}`; }
 function todayISO(){ return new Date().toISOString().slice(0,10); }
 function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); }
+// 別の画面(ホーム画面のアプリとChromeのタブなど)で足した記録を上書きしないよう、
+// 記録を変える直前に必ず保存済みの最新を読み直す。変わっていれば true を返す。
+function syncEntries(){
+  let raw = null;
+  try{ raw = localStorage.getItem(STORAGE_KEY); }catch(e){ return false; }
+  if(raw === null || raw === JSON.stringify(entries)) return false;
+  try{
+    const latest = JSON.parse(raw);
+    if(!Array.isArray(latest)) return false;
+    entries = latest;
+    return true;
+  }catch(e){ return false; }
+}
 function sortedEntries(){ return [...entries].sort((a,b)=> new Date(a.date)-new Date(b.date)); }
 
 // ---- 軽量Canvasチャート描画(外部ライブラリ不使用) ----
@@ -1012,28 +1059,32 @@ function computeGoalStats(sorted, stats, livingCost){
   const currentShares = stats.totalShares;
   const progressPct = targetShares > 0 ? Math.min(100, (currentShares / targetShares) * 100) : 0;
 
-  const purchaseByMonth = {};
-  for(const e of sorted){
-    if(e.type !== "purchase") continue;
-    const d = new Date(e.date);
-    const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2,"0")}`;
-    purchaseByMonth[key] = (purchaseByMonth[key] || 0) + e.shares;
-  }
-  const purchaseKeys = Object.keys(purchaseByMonth).sort().slice(-6);
-  const avgMonthlyShares = purchaseKeys.length > 0
-    ? purchaseKeys.reduce((s,k)=>s+purchaseByMonth[k], 0) / purchaseKeys.length
-    : 0;
+  // 直近6ヶ月(今日までの6ヶ月間)に増えた口数を6で割る。買わなかった月も0口として数える。
+  const PACE_MONTHS = 6;
+  const today = new Date();
+  const paceEnd = isoLocal(today);
+  const lastDay = new Date(today.getFullYear(), today.getMonth() - PACE_MONTHS + 1, 0).getDate();
+  const paceStart = isoLocal(new Date(today.getFullYear(), today.getMonth() - PACE_MONTHS, Math.min(today.getDate(), lastDay)));
+  const recentShares = sorted
+    .filter(e => e.type === "purchase" && e.date > paceStart && e.date <= paceEnd)
+    .reduce((s,e)=>s+e.shares, 0);
+  const avgMonthlyShares = recentShares / PACE_MONTHS;
 
   let etaText = null;
   if(currentShares >= targetShares){
     etaText = "すでに目標口数を達成しています🎉";
   } else if(avgMonthlyShares > 0){
     const monthsNeeded = Math.ceil((targetShares - currentShares) / avgMonthlyShares);
-    const etaDate = new Date();
-    etaDate.setMonth(etaDate.getMonth() + monthsNeeded);
+    const etaDate = new Date(today.getFullYear(), today.getMonth() + monthsNeeded, 1);
     const years = Math.floor(monthsNeeded / 12), months = monthsNeeded % 12;
-    const durationText = years > 0 ? `あと${years}年${months}ヶ月` : `あと${months}ヶ月`;
-    etaText = `直近6ヶ月は月平均 <b>+${Math.round(avgMonthlyShares)}口</b> のペース。<br>このまま続けると <b>${etaDate.getFullYear()}年${etaDate.getMonth()+1}月頃</b>(${durationText})に目標到達見込みです。`;
+    const durationText = years > 0 ? (months > 0 ? `あと${years}年${months}ヶ月` : `あと${years}年`) : `あと${months}ヶ月`;
+    const paceText = avgMonthlyShares >= 10 ? Math.round(avgMonthlyShares) : Number(avgMonthlyShares.toFixed(1));
+    etaText = `直近6ヶ月は月平均 <b>+${paceText}口</b> のペース(合計${recentShares}口 ÷ 6ヶ月)。<br>` +
+      (years >= 50
+        ? "このペースだと、目標到達まで <b>50年以上</b> かかる計算です。"
+        : `このまま続けると <b>${etaDate.getFullYear()}年${etaDate.getMonth()+1}月頃</b>(${durationText})に目標到達見込みです。`);
+  } else {
+    etaText = "直近6ヶ月は口数が増えていないため、到達時期は計算していません。";
   }
 
   return { currentShares, targetShares, progressPct, avgPerShare, targetMonthlyDividend, etaText };
@@ -1208,19 +1259,53 @@ function renderForecastChart(sorted, divPoints, yieldData, stats){
 }
 
 // ---- 権利日ベースの口数計算 ----
-// 権利確定日は毎月10日。権利付き最終日はその2営業日前(土日のみ考慮・祝日は未考慮)。
+// 権利確定日は毎月10日。10日が休みの月はその直前の営業日を起点にし、
+// 権利付き最終日はその2営業日前(土日・祝日・年末年始の東証休業日を除いて数える)。
 // 分配金は翌月20日前までに入金される。
 function isoLocal(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+const holidayCache = {};
+// その年の国民の祝日・振替休日・国民の休日(2022年以降の法律の日付。春分・秋分は計算式による見込み)
+function holidaysOf(y){
+  if(holidayCache[y]) return holidayCache[y];
+  const key = (m, d) => isoLocal(new Date(y, m - 1, d));
+  const nthMonday = (m, n) => { const w = new Date(y, m - 1, 1).getDay(); return 1 + ((8 - w) % 7) + (n - 1) * 7; };
+  const leap = Math.floor((y - 1980) / 4);
+  const spring = Math.floor(20.8431 + 0.242194 * (y - 1980)) - leap;
+  const autumn = Math.floor(23.2488 + 0.242194 * (y - 1980)) - leap;
+  const base = new Set([
+    key(1,1), key(1, nthMonday(1,2)), key(2,11), key(2,23), key(3, spring), key(4,29), key(5,3), key(5,4), key(5,5),
+    key(7, nthMonday(7,3)), key(8,11), key(9, nthMonday(9,3)), key(9, autumn), key(10, nthMonday(10,2)), key(11,3), key(11,23)
+  ]);
+  const all = new Set(base);
+  const next = (iso, n) => { const [yy, mm, dd] = iso.split("-").map(Number); return new Date(yy, mm - 1, dd + n); };
+  base.forEach(iso => {
+    // 日曜の祝日は、そのあと最初の祝日でない日が振替休日
+    if(next(iso, 0).getDay() === 0){ let n = 1; while(base.has(isoLocal(next(iso, n)))) n++; all.add(isoLocal(next(iso, n))); }
+    // 祝日にはさまれた日は国民の休日
+    const mid = isoLocal(next(iso, 1));
+    if(!base.has(mid) && base.has(isoLocal(next(iso, 2)))) all.add(mid);
+  });
+  return holidayCache[y] = all;
+}
+function isMarketClosed(d){
+  const w = d.getDay(), m = d.getMonth() + 1, day = d.getDate();
+  if(w === 0 || w === 6) return true;
+  if((m === 12 && day === 31) || (m === 1 && day <= 3)) return true;
+  return holidaysOf(d.getFullYear()).has(isoLocal(d));
+}
 function subBusinessDays(d, n){
   const r = new Date(d);
   while(n > 0){
     r.setDate(r.getDate() - 1);
-    const w = r.getDay();
-    if(w !== 0 && w !== 6) n--;
+    if(!isMarketClosed(r)) n--;
   }
   return r;
 }
-function cutoffDateFor(year, monthIdx){ return subBusinessDays(new Date(year, monthIdx, 10), 2); }
+function cutoffDateFor(year, monthIdx){
+  const base = new Date(year, monthIdx, 10);
+  while(isMarketClosed(base)) base.setDate(base.getDate() - 1);
+  return subBusinessDays(base, 2);
+}
 function sharesAsOfISO(sorted, iso){
   return sorted.filter(e => e.type === "purchase" && e.date <= iso).reduce((s,e)=>s+e.shares, 0);
 }
@@ -1315,7 +1400,7 @@ function renderCashCard(sorted, stats){
       : `${fmtMD(info.cutoff)}までに買い増した口数は、次回の分配対象です。`;
     html += `<br>次回の権利付き最終日は <b>${fmtMD(info.cutoff)}</b>。その時点の <b>${nextShares}口</b> × 見込み単価 ${fmtYen(avgPerShare)} ＝ <b>${fmtYen(nextDiv)}</b>(入金は ${info.payDeadline.getMonth()+1}/20頃まで)。` +
             `<br>残額に足すと <b>${fmtYen(total)}</b> で、${buyAfter + 1}口目まであと <b>${fmtYen(price - leftover)}</b> です。` +
-            `<br><span style="color:var(--muted);font-size:11px;">${noteBuy}(祝日は考慮していません)</span>`;
+            `<br><span style="color:var(--muted);font-size:11px;">${noteBuy}(東証の休業日を除いて数えた目安です)</span>`;
   }
   result.innerHTML = html;
 }
@@ -1552,6 +1637,7 @@ function render(){
     btn.onclick = (ev)=>{
       ev.stopPropagation();
       if(!confirm("この記録を削除しますか？")) return;
+      syncEntries();
       entries = entries.filter(e=>e.id!==btn.dataset.id); save(); render();
     };
   });
@@ -1747,6 +1833,7 @@ function handleSave(generateDraft){
   if(error){ errEl.textContent = error; errEl.style.display = "block"; return; }
   let entry = { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), type: formType, ...fields };
 
+  syncEntries();
   entries.push(entry);
   if(formType === "nav") entries = dedupeNav(entries, entry);
   save();
@@ -1767,7 +1854,10 @@ document.getElementById("updateBtn").onclick = ()=>{
   const errEl = document.getElementById("formErr");
   const { fields, error } = readFormFields();
   if(error){ errEl.textContent = error; errEl.style.display = "block"; return; }
-  entries = entries.map(e => e.id === editingId ? { id: editingId, type: formType, ...fields } : e);
+  syncEntries();
+  const edited = { id: editingId, type: formType, ...fields };
+  // 編集中に別の画面で消されていたときは、入力した内容を失わないよう足し直す
+  entries = entries.some(e => e.id === editingId) ? entries.map(e => e.id === editingId ? edited : e) : [...entries, edited];
   if(formType === "nav"){
     const updated = entries.find(e => e.id === editingId);
     entries = dedupeNav(entries, updated);
@@ -1779,6 +1869,7 @@ document.getElementById("updateBtn").onclick = ()=>{
 
 document.getElementById("deleteInModalBtn").onclick = ()=>{
   if(!confirm("この記録を削除しますか？")) return;
+  syncEntries();
   entries = entries.filter(e => e.id !== editingId);
   save();
   render();
@@ -1820,6 +1911,12 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.11.0", date: "2027-01-02", items: [
+    "書き出したデータを読み込めるようにしました(ページ最下部の「データを読み込む(復元)」から。機種変更やデータ削除のあとに元に戻せます)",
+    "アプリとChromeのタブなど、2か所で開いていても記録が消えないようにしました",
+    "権利付き最終日を、10日が土日・祝日の月も正しく数えるようにしました(2026年10月分などで、対象の口数が変わることがあります)",
+    "FIRE目標の到達時期を、買わなかった月も含めた直近6ヶ月の平均で計算するようにしました"
+  ]},
   { v: "1.10.0", date: "2026-12-22", items: [
     "「基準価額との乖離率」カードを追加(Global Xが公表する基準価額と終値の差を、最新値と推移のグラフで表示します)"
   ]},
@@ -1977,6 +2074,9 @@ document.getElementById("layReset").onclick = ()=>{
 function buildExportData(){
   let living = null;
   try{ living = localStorage.getItem(LIVING_COST_KEY); }catch(e){}
+  syncEntries();
+  let backfilled = []; // 自動で足し終えた日(消した日の株価が、復元のあとに戻ってこないように)
+  try{ backfilled = JSON.parse(localStorage.getItem("gorokusan-backfilled-dates") || "[]"); }catch(e){}
   const list = entries.slice().sort((a,b)=> a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   return {
     app: "gorokusan-tracker",
@@ -1985,7 +2085,8 @@ function buildExportData(){
     settings: {
       living_cost_monthly: living === null || living === "" ? null : Number(living),
       dividend_period: dividendPeriod,
-      layout: layout
+      layout: layout,
+      backfilled_dates: backfilled
     },
     counts: {
       purchase: list.filter(e=>e.type==="purchase").length,
@@ -2035,6 +2136,207 @@ document.getElementById("exSave").onclick = ()=>{
   }catch(e){
     msg.textContent = "保存できませんでした。「クリップボードにコピー」をお試しください。";
   }
+};
+
+// ===== データの読み込み(復元) =====
+// 中身を全部確かめてから、今の記録を控え(IMPORT_BACKUP_KEY)に取り、そのあとで入れ替える。
+// 途中で失敗したら元の状態に戻す。控えからはいつでも「読み込む前の記録」に戻せる。
+const IMPORT_BACKUP_KEY = "gorokusan-before-import";
+const IMPORT_KEYS = ["gorokusan-entries", "gorokusan-living-cost", "gorokusan-div-period", "gorokusan-layout",
+  "gorokusan-backfilled-dates", "gorokusan-backfill-checked-at", "gorokusan-auto-price-checked"];
+const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+let pendingImport = null;
+
+function isRealDate(t){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if(!m) return false;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]);
+}
+// 1件ずつ、アプリが使う項目だけを取り出す。読めないものは null
+function cleanEntry(e, usedIds){
+  if(!e || typeof e !== "object" || typeof e.date !== "string") return null;
+  if(e.date !== "" && !isRealDate(e.date)) return null; // 日付が空の記録は以前の版で保存できたので残す
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  let id = typeof e.id === "string" && /^[\w-]{1,80}$/.test(e.id) ? e.id : "";
+  if(!id || usedIds.has(id)) id = (crypto.randomUUID ? crypto.randomUUID() : "im" + Date.now() + "-" + usedIds.size);
+  const out = { id, type: e.type, date: e.date };
+  if(e.type === "purchase"){
+    if(!num(e.shares) || !num(e.price)) return null;
+    out.shares = e.shares; out.price = e.price;
+    if(e.source === "cash" || e.source === "reinvest") out.source = e.source;
+  } else if(e.type === "dividend"){
+    if(!num(e.amount)) return null;
+    if(num(e.shares)) out.shares = e.shares;
+    if(num(e.perUnit)) out.perUnit = e.perUnit;
+    out.amount = e.amount;
+  } else if(e.type === "nav"){
+    if(!num(e.price)) return null;
+    out.price = e.price;
+    if(e.source === "auto") out.source = "auto";
+  } else return null;
+  usedIds.add(id);
+  return out;
+}
+function parseImport(text){
+  if(!text || !text.trim()) return { error: "中身が空です。書き出したJSONを選んでください。" };
+  if(text.length > IMPORT_MAX_BYTES) return { error: "ファイルが大きすぎます。ゴロクサンで書き出したJSONを選んでください。" };
+  let d = null;
+  try{ d = JSON.parse(text.replace(/^\uFEFF/, "").trim()); }
+  catch(e){ return { error: "JSONとして読めませんでした。途中で切れているか、別のファイルのようです。" }; }
+  if(!d || typeof d !== "object" || d.app !== "gorokusan-tracker" || !Array.isArray(d.entries))
+    return { error: "ゴロクサンで書き出したデータではないようです。" };
+  const usedIds = new Set();
+  const list = d.entries.map(e => cleanEntry(e, usedIds)).filter(Boolean);
+  if(!list.length) return { error: "読み込める記録が1件もありませんでした。" };
+  const st = d.settings && typeof d.settings === "object" ? d.settings : null;
+  const settings = {};
+  if(st){
+    settings.living = typeof st.living_cost_monthly === "number" && st.living_cost_monthly > 0 && Number.isFinite(st.living_cost_monthly) ? String(st.living_cost_monthly) : null;
+    if(["6","12","24","all"].includes(st.dividend_period)) settings.period = st.dividend_period;
+    const ids = (a) => Array.isArray(a) ? a.filter(x => LAYOUT_CARDS.some(c => c[0] === x)) : [];
+    if(st.layout && Array.isArray(st.layout.order)) settings.layout = { order: [...new Set(ids(st.layout.order))], hidden: [...new Set(ids(st.layout.hidden))] };
+    if(Array.isArray(st.backfilled_dates)) settings.backfilled = st.backfilled_dates.filter(x => typeof x === "string" && isRealDate(x));
+  }
+  const at = typeof d.exported_at === "string" ? new Date(d.exported_at) : null;
+  return { data: { entries: list, settings, skipped: d.entries.length - list.length, exportedAt: at && !isNaN(at) ? at : null } };
+}
+function snapshotKeys(){
+  const values = {};
+  IMPORT_KEYS.forEach(k => { values[k] = localStorage.getItem(k); });
+  return values;
+}
+function writeKeys(values){
+  // 先に消す分・設定を書き、記録は最後に書く
+  [...IMPORT_KEYS].reverse().forEach(k => {
+    if(!(k in values)) return;
+    if(values[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, values[k]);
+  });
+}
+// 今の状態を控えに取ってから values に入れ替える。失敗したら元に戻して false を返す
+function replaceAll(values){
+  const before = snapshotKeys();
+  const oldBackup = localStorage.getItem(IMPORT_BACKUP_KEY);
+  try{
+    localStorage.setItem(IMPORT_BACKUP_KEY, JSON.stringify({ saved_at: new Date().toISOString(), values: before }));
+    writeKeys(values);
+    return true;
+  }catch(err){
+    try{
+      // 空き容量を作ってから戻す
+      localStorage.removeItem(IMPORT_BACKUP_KEY);
+      writeKeys(before);
+      if(oldBackup !== null) localStorage.setItem(IMPORT_BACKUP_KEY, oldBackup);
+    }catch(e2){}
+    return false;
+  }
+}
+function reloadFromStorage(){
+  syncEntries();
+  dividendPeriod = localStorage.getItem("gorokusan-div-period") || "12";
+  document.getElementById("divPeriodSelect").value = dividendPeriod;
+  layout = loadLayout();
+  selectedSummaryMonth = null;
+  document.getElementById("draftCard").style.display = "none";
+  applyLayout();
+  render();
+  // 復元した記録より新しい日の株価を、すぐ取り込み直す
+  autoFetchPrice().finally(backfillPrices).finally(fetchPremiumData);
+}
+function readBackup(){
+  try{
+    const b = JSON.parse(localStorage.getItem(IMPORT_BACKUP_KEY) || "null");
+    if(!b || !b.values || !Array.isArray(JSON.parse(b.values[STORAGE_KEY] || "[]"))) return null;
+    return b;
+  }catch(e){ return null; }
+}
+function summarize(list){
+  const c = (t) => list.filter(e => e.type === t).length;
+  const last = list.filter(e => e.type !== "nav" && e.date).map(e => e.date).sort().pop();
+  return { purchase: c("purchase") + "件", dividend: c("dividend") + "件", nav: c("nav") + "件",
+    shares: Number(list.filter(e => e.type === "purchase").reduce((s,e)=>s+e.shares, 0).toFixed(4)) + "口", last: last ? last.replace(/-/g, ".") : "なし" };
+}
+function imMsg(text, bad){
+  const el = document.getElementById("imMsg");
+  el.textContent = text || ""; el.classList.toggle("bad", !!bad);
+}
+function showImportStep(confirmStep){
+  document.getElementById("imStepPick").style.display = confirmStep ? "none" : "block";
+  document.getElementById("imStepConfirm").style.display = confirmStep ? "block" : "none";
+  const b = readBackup(), undo = document.getElementById("imUndo");
+  undo.style.display = b && !confirmStep ? "block" : "none";
+}
+function openImport(){
+  pendingImport = null;
+  document.getElementById("imText").value = "";
+  document.getElementById("imFile").value = "";
+  imMsg(""); showImportStep(false);
+  document.getElementById("imOverlay").classList.add("show");
+}
+function previewImport(text){
+  const { data, error } = parseImport(text);
+  if(error){ pendingImport = null; imMsg(error + "今の記録はそのままです。", true); showImportStep(false); return; }
+  pendingImport = data;
+  syncEntries();
+  const now = summarize(entries), next = summarize(data.entries);
+  const rows = [["購入","purchase"],["分配金","dividend"],["株価","nav"],["保有口数","shares"],["最後の購入・分配金","last"]];
+  const body = document.getElementById("imCompare");
+  body.textContent = "";
+  rows.forEach(([label, k]) => {
+    const tr = document.createElement("tr");
+    [label, now[k], next[k]].forEach(t => { const td = document.createElement("td"); td.textContent = t; tr.appendChild(td); });
+    body.appendChild(tr);
+  });
+  const notes = [];
+  if(data.exportedAt) notes.push(`${fmtDate(data.exportedAt)} に書き出したデータです。`);
+  if(data.skipped) notes.push(`読み取れない記録が${data.skipped}件あり、その分は入りません。`);
+  notes.push("今の記録は控えに残すので、あとから「読み込む前の記録に戻す」で戻せます。");
+  document.getElementById("imNote").textContent = notes.join("\n");
+  imMsg(""); showImportStep(true);
+}
+document.getElementById("importLink").onclick = openImport;
+document.getElementById("imClose").onclick = ()=> document.getElementById("imOverlay").classList.remove("show");
+document.getElementById("imOverlay").onclick = (e)=>{ if(e.target.id === "imOverlay") e.target.classList.remove("show"); };
+document.getElementById("imBack").onclick = openImport;
+document.getElementById("imCheckText").onclick = ()=> previewImport(document.getElementById("imText").value);
+document.getElementById("imFile").addEventListener("change", async (e)=>{
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  if(f.size > IMPORT_MAX_BYTES){ imMsg("ファイルが大きすぎます。ゴロクサンで書き出したJSONを選んでください。今の記録はそのままです。", true); return; }
+  try{ previewImport(await f.text()); }
+  catch(err){ imMsg("ファイルを開けませんでした。今の記録はそのままです。", true); }
+  e.target.value = ""; // 同じファイルをもう一度選べるように
+});
+document.getElementById("imApply").onclick = ()=>{
+  if(!pendingImport) return;
+  const { entries: list, settings } = pendingImport;
+  const values = {
+    "gorokusan-entries": JSON.stringify(list),
+    "gorokusan-backfilled-dates": JSON.stringify(settings.backfilled || []),
+    "gorokusan-backfill-checked-at": null,
+    "gorokusan-auto-price-checked": null
+  };
+  if("living" in settings) values["gorokusan-living-cost"] = settings.living;
+  if(settings.period) values["gorokusan-div-period"] = settings.period;
+  if(settings.layout) values["gorokusan-layout"] = JSON.stringify(settings.layout);
+  const ok = replaceAll(values);
+  pendingImport = null;
+  if(ok) reloadFromStorage();
+  showImportStep(false);
+  imMsg(ok ? `${list.length}件の記録を読み込みました。` : "保存できなかったため、読み込みを取りやめました。今の記録はそのままです。", !ok);
+};
+document.getElementById("imUndo").onclick = ()=>{
+  const b = readBackup();
+  if(!b) return;
+  const c = summarize(JSON.parse(b.values[STORAGE_KEY] || "[]"));
+  if(!confirm(`読み込む前の記録(購入${c.purchase}・分配金${c.dividend}・${c.shares})に戻しますか?\n今の記録は控えに残ります。`)) return;
+  const values = {};
+  IMPORT_KEYS.forEach(k => { values[k] = typeof b.values[k] === "string" ? b.values[k] : null; });
+  if(values[STORAGE_KEY] === null) values[STORAGE_KEY] = "[]";
+  const ok = replaceAll(values);
+  if(ok) reloadFromStorage();
+  showImportStep(false);
+  imMsg(ok ? "読み込む前の記録に戻しました。" : "戻せませんでした。今の記録はそのままです。", !ok);
 };
 
 render();
@@ -2089,6 +2391,7 @@ async function autoFetchPrice(){
     // 今日の終値が出ていなければ(更新待ち)、あとでもう一度読みにいく
     if(q.date !== todayJst) return;
     try{ localStorage.setItem(AUTO_PRICE_KEY, todayJst); }catch(e){}
+    if(syncEntries()) render();
     if(entries.some(e => e.type === "nav" && e.date === q.date)) return;
     entries.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), type: "nav", date: q.date, price: q.price, source: "auto" });
     save();
@@ -2126,6 +2429,7 @@ async function backfillPrices(){
     try{ localStorage.setItem(BACKFILL_CHECKED_KEY, String(Date.now())); }catch(e){}
     let done = [];
     try{ done = JSON.parse(localStorage.getItem(BACKFILL_DONE_KEY) || "[]"); }catch(e){}
+    if(syncEntries()) render();
     let added = 0;
     for(const r of rows){
       if(done.includes(r.date)) continue;
@@ -2229,6 +2533,13 @@ async function fetchPremiumData(){
 }
 
 autoFetchPrice().finally(backfillPrices).finally(fetchPremiumData);
+// 別の画面で記録や設定が変わったら、この画面にも反映する
+window.addEventListener("storage", (e)=>{
+  if(e.key === STORAGE_KEY || e.key === null){ syncEntries(); render(); }
+  else if(e.key === LIVING_COST_KEY) render();
+  else if(e.key === LAYOUT_KEY){ layout = loadLayout(); applyLayout(); }
+});
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible" && syncEntries()) render(); });
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible") autoFetchPrice().finally(backfillPrices).finally(fetchPremiumData); });
 
 let resizeTimer = null;
