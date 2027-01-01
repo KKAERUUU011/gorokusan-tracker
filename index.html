@@ -22,14 +22,14 @@
   body{margin:0;background:var(--ink);color:#241F17;font-family:'Zen Kaku Gothic New',sans-serif;}
   .num{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;}
   .display{font-family:'Shippori Mincho',serif;}
-  header{background:radial-gradient(circle at 88% -15%, rgba(196,99,43,0.38), transparent 55%), var(--ink);color:var(--paper);padding:28px 20px 24px;position:relative;overflow:hidden;}
+  header{background:radial-gradient(circle at 88% -15%, rgba(196,99,43,0.10), transparent 55%), var(--ink);color:var(--paper);padding:28px 20px 24px;position:relative;overflow:hidden;}
   header .eyebrow{font-family:'Shippori Mincho',serif;font-size:13px;letter-spacing:3px;opacity:.7;}
   header h1{font-family:'Shippori Mincho',serif;font-size:30px;font-weight:700;margin:4px 0 2px;}
   header .sub{font-size:13px;opacity:.75;}
-  .nav-update{display:flex;align-items:center;justify-content:space-between;width:100%;background:rgba(196,99,43,.18);border:1px solid rgba(196,99,43,.5);border-radius:10px;padding:10px 12px;margin-top:20px;cursor:pointer;color:var(--paper);font-family:inherit;}
+  .nav-update{display:flex;align-items:center;justify-content:space-between;width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(196,99,43,.32);border-radius:10px;padding:10px 12px;margin-top:20px;cursor:pointer;color:var(--paper);font-family:inherit;}
   .nav-update .l{font-size:11px;opacity:.7;}
   .nav-update .v{font-size:20px;font-weight:700;}
-  .nav-update .edit{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--copper);}
+  .nav-update .edit{display:flex;align-items:center;gap:4px;font-size:12px;color:#D8B7A3;}
   .snapshot-btn{width:100%;margin-top:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:var(--paper);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
   .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
   .stat{flex:1;background:rgba(255,255,255,.08);border-radius:10px;padding:10px 12px;}
@@ -70,7 +70,7 @@
   .ledger-val{font-size:14.5px;font-weight:600;}
   .del-btn{background:none;border:none;color:#B8AF98;cursor:pointer;padding:6px;font-size:16px;}
   .fabs{position:fixed;bottom:20px;left:0;right:0;display:flex;justify-content:center;gap:10px;padding:0 16px;}
-  .fab{display:flex;align-items:center;gap:6px;background:var(--ink-light);color:#fff;border:1px solid rgba(196,99,43,.5);border-radius:999px;padding:10px 16px;font-size:13px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,.45);cursor:pointer;}
+  .fab{display:flex;align-items:center;gap:6px;background:var(--ink-light);color:#fff;border:1px solid rgba(196,99,43,.32);border-radius:999px;padding:10px 16px;font-size:13px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,.45);cursor:pointer;}
   #modalOverlay{position:fixed;inset:0;background:rgba(27,42,74,.45);display:none;align-items:flex-end;z-index:50;}
   #modal{background:var(--paper);width:100%;border-radius:16px 16px 0 0;padding:20px;padding-bottom:28px;}
   .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}
@@ -197,6 +197,14 @@ body:not(.layout-edit) .user-hidden{display:none!important}
 .buy-tiles .bt-arrow{align-self:center;color:var(--muted)}
 .src-legend{display:flex;gap:14px;font-size:11px;color:var(--muted);margin:6px 0 2px}
 .src-legend i{display:inline-block;width:10px;height:8px;border-radius:2px;margin-right:4px}
+
+.side-btn{flex:1;padding:9px 0;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:#fff;color:#5C5646}
+.side-btn.active{border-color:var(--ink);background:var(--ink);color:#fff}
+.field-hint{font-size:11px;color:var(--muted);margin:-6px 0 12px;line-height:1.5}
+.realized-row{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted);padding:10px 0;border-bottom:1px dashed var(--line)}
+.realized-row b{font-size:14.5px}
+.sale-pl{font-size:12px;margin-left:8px}
+.plus{color:#2F7D4F}.minus{color:var(--loss)}
 </style>
 </head>
 <body>
@@ -206,7 +214,7 @@ body:not(.layout-edit) .user-hidden{display:none!important}
   <h1>ゴロクサン</h1>
   <div class="sub">563A 運用ノート — 購入・分配金・株価</div>
   <button type="button" class="nav-update" id="navUpdateBtn">
-    <div><div class="l">株価(最新)</div><div class="v num" id="statNav">未登録</div></div>
+    <div><div class="l" id="statNavLabel">株価</div><div class="v num" id="statNav">未登録</div></div>
     <div class="edit">✎ 更新</div>
   </button>
   <div class="stats">
@@ -416,7 +424,7 @@ body:not(.layout-edit) .user-hidden{display:none!important}
 </main>
 
 <div class="fabs">
-  <button class="fab" data-type="purchase">＋ 購入</button>
+  <button class="fab" data-type="purchase">＋ 売買</button>
   <button class="fab" data-type="dividend">＋ 分配金</button>
 </div>
 
@@ -426,15 +434,20 @@ body:not(.layout-edit) .user-hidden{display:none!important}
     <label>日付</label>
     <input type="date" id="fDate" required />
     <div id="fieldsPurchase" style="display:none;">
+      <div class="source-toggle" id="sideToggle">
+        <button type="button" class="side-btn active" data-side="buy">購入</button>
+        <button type="button" class="side-btn" data-side="sell">売却</button>
+      </div>
       <div class="last-hint" id="lastPurchaseHint" style="display:none;"></div>
-      <label>取得方法</label>
+      <label id="sourceLabel">取得方法</label>
       <div class="source-toggle" id="sourceToggle">
         <button type="button" class="src-btn active" data-src="cash">通常購入</button>
         <button type="button" class="src-btn" data-src="reinvest">分配金再投資</button>
       </div>
       <label>口数</label>
       <input type="number" step="any" id="fShares" placeholder="例: 100" />
-      <label>取得単価(円)</label>
+      <div class="field-hint" id="sellHint" style="display:none;"></div>
+      <label id="price1Label">取得単価(円)</label>
       <input type="number" step="any" id="fPrice1" placeholder="例: 1250" />
     </div>
     <div id="fieldsDividend" style="display:none;">
@@ -506,6 +519,7 @@ const STORAGE_KEY = "gorokusan-entries";
 const MONTHLY_GOAL = 10000;
 const TYPES = {
   purchase: { label: "購入" },
+  sale: { label: "売却" },
   dividend: { label: "分配金" },
   nav: { label: "株価" },
 };
@@ -517,9 +531,11 @@ let ledgerTab = "purchase";
 let dividendPeriod = localStorage.getItem("gorokusan-div-period") || "12";
 const LIVING_COST_KEY = "gorokusan-living-cost";
 
-function fmtYen(n){ return "¥" + Math.round(n).toLocaleString("ja-JP"); }
-function fmtDate(d){ const dt=new Date(d); return `${dt.getFullYear()}.${String(dt.getMonth()+1).padStart(2,"0")}.${String(dt.getDate()).padStart(2,"0")}`; }
-function todayISO(){ return new Date().toISOString().slice(0,10); }
+function fmtYen(n){ const r = Math.round(n); return (r < 0 ? "−" : "") + "¥" + Math.abs(r).toLocaleString("ja-JP"); }
+function fmtSignedYen(n){ return (Math.round(n) > 0 ? "+" : "") + fmtYen(n); }
+function fmtDate(d){ if(!d) return "日付なし"; const dt=new Date(d); return `${dt.getFullYear()}.${String(dt.getMonth()+1).padStart(2,"0")}.${String(dt.getDate()).padStart(2,"0")}`; }
+// 今日の日付(日本時間)。UTCのままだと朝9時前に前日になる
+function todayISO(){ return new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10); }
 function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); }
 // 別の画面(ホーム画面のアプリとChromeのタブなど)で足した記録を上書きしないよう、
 // 記録を変える直前に必ず保存済みの最新を読み直す。変わっていれば true を返す。
@@ -534,7 +550,53 @@ function syncEntries(){
     return true;
   }catch(e){ return false; }
 }
-function sortedEntries(){ return [...entries].sort((a,b)=> new Date(a.date)-new Date(b.date)); }
+// 日付順。同じ日の売買は、購入を先・売却を後に数える
+// (以前の版で保存できた「日付なし」の売却は、いつの分か分からないので最後に引く)
+function byDate(a, b){
+  const key = (e) => isSale(e) ? (e.date || "9999-99-99") + "1" : e.date + "0";
+  const x = key(a), y = key(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+function sortedEntries(){ return [...entries].sort(byDate); }
+
+// ---- 売買から、持っている口数・取得額・実現損益を出す ----
+// 売却は type:"sale"。以前の版で「マイナスの口数の購入」として入れた記録も売却として数える。
+function isSale(e){ return e.type === "sale" || (e.type === "purchase" && e.shares < 0); }
+function isTrade(e){ return e.type === "purchase" || e.type === "sale"; }
+// iso の日の終わりの状態(iso を省くと全部)。売却は平均取得単価で取得額を減らし、
+// 再投資で買った口数は、持っている割合に応じて減ったものとみなす。
+function holdingsAsOf(sorted, iso){
+  let shares = 0, cost = 0, reinvest = 0, realized = 0;
+  const profits = {};
+  const tidy = (n) => Number(n.toFixed(6));
+  for(const e of sorted){
+    if(!isTrade(e) || (iso != null && e.date > iso)) continue;
+    if(isSale(e)){
+      const q = Math.min(Math.abs(e.shares), shares); // 持っている分より多くは減らさない
+      if(q <= 0){ profits[e.id] = 0; continue; }
+      const avg = cost / shares;
+      profits[e.id] = (e.price - avg) * q;
+      realized += profits[e.id];
+      reinvest = reinvest * (shares - q) / shares;
+      cost -= avg * q;
+      shares = tidy(shares - q);
+      if(shares === 0){ cost = 0; reinvest = 0; }
+    } else {
+      shares = tidy(shares + e.shares); cost += e.shares * e.price;
+      if(e.source === "reinvest") reinvest += e.shares;
+    }
+  }
+  return { shares, cost, reinvest, realized, profits };
+}
+// 売買を日付順にたどって、口数が一番足りなくなったときの値(0以上なら問題なし)
+function lowestHolding(list){
+  let run = 0, low = 0;
+  list.filter(isTrade).sort(byDate).forEach(e => {
+    run += isSale(e) ? -Math.abs(e.shares) : e.shares; low = Math.min(low, run);
+  });
+  return low;
+}
+function breaksSales(before, after){ const a = lowestHolding(after); return a < -1e-6 && a < lowestHolding(before) - 1e-6; }
 
 // ---- 軽量Canvasチャート描画(外部ライブラリ不使用) ----
 function setupCanvas(canvas){
@@ -860,28 +922,23 @@ function drawForecastChart(canvas, labels, series, opts){
 }
 
 function computeStats(list){
-  let totalShares=0, totalCost=0, totalDividends=0, latestNav=null;
+  let totalDividends=0, latestNav=null, latestNavDate=null;
   let reinvestShares=0, reinvestCost=0, reinvestEarnedDividend=0;
+  const today = todayISO();
   for(const e of list){
-    if(e.type==="purchase"){
-      totalShares+=e.shares; totalCost+=e.shares*e.price;
+    if(e.type==="purchase" && !isSale(e)){
       if(e.source==="reinvest"){ reinvestShares+=e.shares; reinvestCost+=e.shares*e.price; }
     }
     else if(e.type==="dividend"){
       totalDividends+=e.amount;
       // 権利付き最終日(入金月の前月10日の2営業日前)時点で保有していた口数だけが、この分配金の対象
-      const cutoff = isoLocal(cutoffDateFor(Number(e.date.slice(0,4)), Number(e.date.slice(5,7)) - 2));
-      let eligTotal = 0, eligReinvest = 0;
-      for(const p of list){
-        if(p.type === "purchase" && p.date <= cutoff){
-          eligTotal += p.shares;
-          if(p.source === "reinvest") eligReinvest += p.shares;
-        }
-      }
-      if(eligTotal > 0) reinvestEarnedDividend += e.amount / eligTotal * eligReinvest;
+      const held = holdingsAsOf(list, isoLocal(cutoffDateFor(Number(e.date.slice(0,4)), Number(e.date.slice(5,7)) - 2)));
+      if(held.shares > 0) reinvestEarnedDividend += e.amount / held.shares * held.reinvest;
     }
-    else if(e.type==="nav"){ latestNav=e.price; }
+    else if(e.type==="nav" && e.date <= today){ latestNav=e.price; latestNavDate=e.date; }
   }
+  const { shares: totalShares, cost: totalCost, realized: realizedPL, profits: saleProfits } = holdingsAsOf(list);
+  const hasSales = list.some(isSale);
   const valuation = latestNav!=null ? latestNav*totalShares : null;
   const avgCost = totalShares>0 ? totalCost/totalShares : 0;
   const unrealizedPL = (valuation!=null && totalShares>0) ? valuation-totalCost : null;
@@ -892,7 +949,7 @@ function computeStats(list){
     const d=new Date(e.date);
     return e.type==="dividend" && d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth();
   }).reduce((s,e)=>s+e.amount,0);
-  return { totalShares, totalDividends, valuation, thisMonth, latestNav, totalCost, avgCost, unrealizedPL, plPct, reinvestShares, reinvestCost, reinvestAvgPrice, reinvestEarnedDividend };
+  return { totalShares, totalDividends, valuation, thisMonth, latestNav, totalCost, avgCost, unrealizedPL, plPct, latestNavDate, realizedPL, saleProfits, hasSales, reinvestShares, reinvestCost, reinvestAvgPrice, reinvestEarnedDividend };
 }
 
 function computeYieldChartData(sorted){
@@ -938,14 +995,8 @@ function computeDivSourceData(sorted){
   const byMonth = {};
   for(const e of sorted){
     if(e.type !== "dividend") continue;
-    const cutoff = isoLocal(cutoffDateFor(Number(e.date.slice(0,4)), Number(e.date.slice(5,7)) - 2));
-    let tot = 0, re = 0;
-    for(const p of sorted){
-      if(p.type === "purchase" && p.date <= cutoff){
-        tot += p.shares;
-        if(p.source === "reinvest") re += p.shares;
-      }
-    }
+    const held = holdingsAsOf(sorted, isoLocal(cutoffDateFor(Number(e.date.slice(0,4)), Number(e.date.slice(5,7)) - 2)));
+    const tot = held.shares, re = held.reinvest;
     const reAmt = tot > 0 ? e.amount * re / tot : 0;
     const key = e.date.slice(0,7);
     if(!byMonth[key]) byMonth[key] = { principal: 0, reinvest: 0 };
@@ -1066,8 +1117,8 @@ function computeGoalStats(sorted, stats, livingCost){
   const lastDay = new Date(today.getFullYear(), today.getMonth() - PACE_MONTHS + 1, 0).getDate();
   const paceStart = isoLocal(new Date(today.getFullYear(), today.getMonth() - PACE_MONTHS, Math.min(today.getDate(), lastDay)));
   const recentShares = sorted
-    .filter(e => e.type === "purchase" && e.date > paceStart && e.date <= paceEnd)
-    .reduce((s,e)=>s+e.shares, 0);
+    .filter(e => isTrade(e) && e.date > paceStart && e.date <= paceEnd)
+    .reduce((s,e)=>s + (isSale(e) ? -Math.abs(e.shares) : e.shares), 0);
   const avgMonthlyShares = recentShares / PACE_MONTHS;
 
   let etaText = null;
@@ -1106,7 +1157,8 @@ function computeMonthlySummary(sorted, key){
   const monthStart = new Date(y, m-1, 1);
   const monthEnd = new Date(y, m, 0, 23, 59, 59);
 
-  const purchasesInMonth = sorted.filter(e => e.type==="purchase" && new Date(e.date) >= monthStart && new Date(e.date) <= monthEnd);
+  const purchasesInMonth = sorted.filter(e => e.type==="purchase" && !isSale(e) && new Date(e.date) >= monthStart && new Date(e.date) <= monthEnd);
+  const salesInMonth = sorted.filter(e => isSale(e) && new Date(e.date) >= monthStart && new Date(e.date) <= monthEnd);
   const dividendsInMonth = sorted.filter(e => e.type==="dividend" && new Date(e.date) >= monthStart && new Date(e.date) <= monthEnd);
   const navInMonth = sorted.filter(e => e.type==="nav" && new Date(e.date) >= monthStart && new Date(e.date) <= monthEnd);
   const navBefore = sorted.filter(e => e.type==="nav" && new Date(e.date) < monthStart);
@@ -1119,16 +1171,21 @@ function computeMonthlySummary(sorted, key){
   const navEnd = navInMonth.length ? navInMonth[navInMonth.length-1].price : navStart;
   const navChangePct = (navStart != null && navEnd != null && navStart !== 0) ? ((navEnd - navStart) / navStart) * 100 : null;
 
-  const totalSharesEnd = sorted.filter(e => e.type==="purchase" && new Date(e.date) <= monthEnd).reduce((s,e)=>s+e.shares, 0);
+  const held = holdingsAsOf(sorted, isoLocal(monthEnd));
+  const totalSharesEnd = held.shares;
+  const saleShares = salesInMonth.reduce((s,e)=>s+Math.abs(e.shares), 0);
+  const saleAmount = salesInMonth.reduce((s,e)=>s+Math.abs(e.shares)*e.price, 0);
+  const saleProfit = salesInMonth.reduce((s,e)=>s+(held.profits[e.id] || 0), 0);
   const valuationEnd = navEnd != null ? navEnd * totalSharesEnd : null;
 
-  return { purchaseShares, purchaseCost, dividendTotal, navStart, navEnd, navChangePct, totalSharesEnd, valuationEnd };
+  return { purchaseShares, purchaseCost, saleShares, saleAmount, saleProfit, dividendTotal, navStart, navEnd, navChangePct, totalSharesEnd, valuationEnd };
 }
 
 function buildSummaryText(key){
   const s = computeMonthlySummary(sortedEntries(), key);
   const lines = [`📒 ${monthLabel(key)}のゴロクサン記録`, ""];
   lines.push(s.purchaseShares > 0 ? `購入: ${s.purchaseShares}口(${fmtYen(s.purchaseCost)})` : "購入: なし");
+  if(s.saleShares > 0) lines.push(`売却: ${s.saleShares}口(${fmtYen(s.saleAmount)}、損益 ${fmtSignedYen(s.saleProfit)})`);
   lines.push(s.dividendTotal > 0 ? `分配金: ${fmtYen(s.dividendTotal)}` : "分配金: なし");
   if(s.navStart != null && s.navEnd != null){
     const pct = s.navChangePct != null ? `(${s.navChangePct>=0?"+":""}${s.navChangePct.toFixed(1)}%)` : "";
@@ -1142,7 +1199,7 @@ function buildSummaryText(key){
 
 function renderSummaryCard(sorted){
   const card = document.getElementById("summaryCard");
-  const keys = [...new Set(sorted.map(e => monthKey(e.date)))].sort().reverse();
+  const keys = [...new Set(sorted.filter(e => e.date).map(e => monthKey(e.date)))].sort().reverse();
   if(keys.length === 0){ card.style.display = "none"; return; }
   card.style.display = "block";
 
@@ -1165,6 +1222,21 @@ document.getElementById("summaryCopyBtn").onclick = ()=>{
     setTimeout(()=> btn.textContent = orig, 1500);
   });
 };
+
+// 「株価(12/30時点)」。取引のあった日が2日以上過ぎていたら、何営業日前かも添える
+function navLabel(iso){
+  if(!iso) return "株価";
+  const [y, m, d] = iso.split("-").map(Number);
+  const today = todayISO(), cur = new Date(y, m - 1, d);
+  let missed = 0;
+  for(let i = 0; i < 400; i++){
+    cur.setDate(cur.getDate() + 1);
+    if(isoLocal(cur) > today) break;
+    if(!isMarketClosed(cur)) missed++;
+  }
+  const year = iso.slice(0,4) !== today.slice(0,4) && missed > 20 ? `${y}/` : "";
+  return `株価(${year}${m}/${d}時点${missed >= 2 ? `・${missed}営業日前` : ""})`;
+}
 
 function renderForecastChart(sorted, divPoints, yieldData, stats){
   const card = document.getElementById("forecastChartCard");
@@ -1307,7 +1379,7 @@ function cutoffDateFor(year, monthIdx){
   return subBusinessDays(base, 2);
 }
 function sharesAsOfISO(sorted, iso){
-  return sorted.filter(e => e.type === "purchase" && e.date <= iso).reduce((s,e)=>s+e.shares, 0);
+  return holdingsAsOf(sorted, iso).shares;
 }
 const WD = ["日","月","火","水","木","金","土"];
 function fmtMD(d){ return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`; }
@@ -1453,6 +1525,7 @@ function render(){
   renderSummaryCard(sorted);
 
   document.getElementById("statNav").textContent = stats.latestNav!=null ? fmtYen(stats.latestNav) : "未登録";
+  document.getElementById("statNavLabel").textContent = navLabel(stats.latestNavDate);
   document.getElementById("statShares").textContent = stats.totalShares + "口";
   document.getElementById("statValuation").textContent = stats.valuation!=null ? fmtYen(stats.valuation) : "―";
   const plEl = document.getElementById("statPL");
@@ -1461,7 +1534,7 @@ function render(){
     plEl.style.color = "";
   } else {
     const pct = stats.plPct!=null ? ` (${stats.plPct>=0?"+":""}${stats.plPct.toFixed(1)}%)` : "";
-    plEl.textContent = `${stats.unrealizedPL>=0?"+":""}${fmtYen(stats.unrealizedPL)}${pct}`;
+    plEl.textContent = `${fmtSignedYen(stats.unrealizedPL)}${pct}`;
     plEl.style.color = stats.unrealizedPL > 0 ? "#8FD4A8" : stats.unrealizedPL < 0 ? "#E38787" : "";
   }
   document.getElementById("statDividends").textContent = fmtYen(stats.totalDividends);
@@ -1596,25 +1669,33 @@ function render(){
   renderPremiumCard();
 
   const ledger = document.getElementById("ledger");
-  const tabEntries = sorted.filter(e => e.type === ledgerTab);
-  const emptyMsg = { purchase: "まだ購入記録がありません。", dividend: "まだ分配金の記録がありません。", nav: "まだ株価の記録がありません。" };
+  const tabEntries = sorted.filter(e => ledgerTab === "purchase" ? isTrade(e) : e.type === ledgerTab);
+  const emptyMsg = { purchase: "まだ売買の記録がありません。", dividend: "まだ分配金の記録がありません。", nav: "まだ株価の記録がありません。" };
   if(tabEntries.length === 0){
     ledger.innerHTML = `<div class="empty">${emptyMsg[ledgerTab]}</div>`;
   } else {
-    ledger.innerHTML = [...tabEntries].reverse().map(e=>{
-      const T = TYPES[e.type];
-      let iconHtml, valHtml, tagHtml = "";
+    const realizedRow = ledgerTab === "purchase" && stats.hasSales
+      ? `<div class="realized-row"><span>売却の損益(累計)</span><b class="num ${stats.realizedPL < 0 ? "minus" : "plus"}">${fmtSignedYen(stats.realizedPL)}</b></div>` : "";
+    ledger.innerHTML = realizedRow + [...tabEntries].reverse().map(e=>{
+      const sale = isSale(e);
+      const T = sale ? TYPES.sale : TYPES[e.type];
+      let valHtml, tagHtml = "";
       if(e.type==="dividend"){
-        iconHtml = '<div class="stamp">済</div>';
         const composition = (e.shares!=null && e.perUnit!=null) ? `<span style="font-weight:400;color:#8A8371;"> (${e.shares}口×${fmtYen(e.perUnit)})</span>` : "";
         valHtml = `${fmtYen(e.amount)}${composition}`;
       }
-      else if(e.type==="nav"){ iconHtml = '<div class="icon-circle" style="background:rgba(196,99,43,.14);">📈</div>'; valHtml = fmtYen(e.price); if(e.source==="auto") tagHtml = '<span class="reinvest-tag">自動</span>'; }
+      else if(e.type==="nav"){ valHtml = fmtYen(e.price); if(e.source==="auto") tagHtml = '<span class="reinvest-tag">自動</span>'; }
+      else if(sale){
+        const pl = stats.saleProfits[e.id] || 0;
+        valHtml = `${Math.abs(e.shares)}口 × ${fmtYen(e.price)}<span class="sale-pl ${pl < 0 ? "minus" : "plus"}">${fmtSignedYen(pl)}</span>`;
+      }
       else {
-        iconHtml = '<div class="icon-circle">💰</div>';
         valHtml = `${e.shares}口 × ${fmtYen(e.price)}`;
         if(e.source==="reinvest") tagHtml = '<span class="reinvest-tag">再投資</span>';
       }
+      const iconHtml = e.type==="dividend" ? '<div class="stamp">済</div>'
+        : e.type==="nav" ? '<div class="icon-circle" style="background:rgba(196,99,43,.14);">📈</div>'
+        : `<div class="icon-circle">${sale ? "💴" : "💰"}</div>`;
       return `<div class="ledger-row" data-id="${e.id}" style="cursor:pointer;">
         ${iconHtml}
         <div style="flex:1;min-width:0;">
@@ -1630,21 +1711,35 @@ function render(){
     row.addEventListener("click", (ev)=>{
       if(ev.target.closest(".del-btn")) return;
       const entry = entries.find(e => e.id === row.dataset.id);
-      if(entry) openForm(entry.type, entry);
+      if(entry) openForm(isTrade(entry) ? "purchase" : entry.type, entry);
     });
   });
   document.querySelectorAll(".del-btn").forEach(btn=>{
     btn.onclick = (ev)=>{
       ev.stopPropagation();
       if(!confirm("この記録を削除しますか？")) return;
-      syncEntries();
-      entries = entries.filter(e=>e.id!==btn.dataset.id); save(); render();
+      deleteEntry(btn.dataset.id);
     };
   });
 }
 
+// 消すと売却の口数が足りなくなる購入は消さずに知らせる。消したら true
+function deleteEntry(id){
+  if(syncEntries()) render();
+  const next = entries.filter(e => e.id !== id);
+  if(breaksSales(entries, next)){
+    alert("この購入を消すと、あとの売却の口数が足りなくなります。先に売却の記録を直してください。");
+    return false;
+  }
+  entries = next; save(); render();
+  return true;
+}
+
 function buildDraft(entry, allEntries){
   const s = computeStats(sortedEntries());
+  if(entry.type==="sale"){
+    return `563Aを${entry.shares}口売却📝\n売却単価 ${fmtYen(entry.price)}\n保有口数は${s.totalShares}口になりました\n\n#563A #グローバルX #サイドFIRE`;
+  }
   if(entry.type==="purchase"){
     const tag = entry.source==="reinvest" ? "(分配金再投資)" : "";
     return `563Aを${entry.shares}口購入📝${tag}\n取得単価 ${fmtYen(entry.price)}\n保有口数は${s.totalShares}口になりました🌱\n\n#563A #グローバルX #サイドFIRE`;
@@ -1659,6 +1754,32 @@ function buildDraft(entry, allEntries){
 const overlay = document.getElementById("modalOverlay");
 const modal = document.getElementById("modal");
 let editingId = null;
+let tradeSide = "buy"; // 売買フォームの「購入 / 売却」
+function setTradeSide(side){
+  tradeSide = side;
+  const sell = side === "sell";
+  document.querySelectorAll(".side-btn").forEach(b => b.classList.toggle("active", b.dataset.side === side));
+  document.getElementById("sourceLabel").style.display = sell ? "none" : "block";
+  document.getElementById("sourceToggle").style.display = sell ? "none" : "flex";
+  document.getElementById("price1Label").textContent = sell ? "売却単価(円)" : "取得単価(円)";
+  const hint = document.getElementById("lastPurchaseHint");
+  hint.style.display = !sell && hint.dataset.ready === "1" ? "flex" : "none";
+  updateSellHint();
+  updateTradeTitle();
+}
+function updateTradeTitle(){
+  if(formType !== "purchase") return;
+  document.getElementById("modalTitle").textContent = (tradeSide === "sell" ? "売却" : "購入") + (editingId ? "を編集" : "を記録");
+}
+function updateSellHint(){
+  const el = document.getElementById("sellHint");
+  const date = document.getElementById("fDate").value;
+  const on = formType === "purchase" && tradeSide === "sell" && date;
+  el.style.display = on ? "block" : "none";
+  if(!on) return;
+  const held = holdingsAsOf(sortedEntries().filter(e => e.id !== editingId), date);
+  el.textContent = `${fmtMD(new Date(date + "T00:00:00"))} 時点の保有: ${held.shares}口` + (held.shares > 0 ? `(平均取得単価 ${fmtYen(held.cost / held.shares)})` : "");
+}
 
 function updateDivTotalPreview(){
   const shares = parseFloat(document.getElementById("fDivShares").value) || 0;
@@ -1684,6 +1805,7 @@ function updateDivSharesHint(){
 }
 document.getElementById("fDivShares").addEventListener("input", () => { divSharesTouched = true; });
 document.getElementById("fDate").addEventListener("change", () => {
+  updateSellHint();
   const sh = updateDivSharesHint();
   if(formType === "dividend" && !editingId && !divSharesTouched){
     document.getElementById("fDivShares").value = sh || "";
@@ -1729,9 +1851,10 @@ function openForm(type, editEntry){
     b.classList.toggle("active", b.dataset.src === purchaseSource);
   });
   document.getElementById("modalTitle").textContent = editEntry ? (TYPES[type].label + "を編集") : (TYPES[type].label + "を記録");
+  document.getElementById("fDate").max = todayISO();
   document.getElementById("fDate").value = editEntry ? editEntry.date : todayISO();
-  document.getElementById("fShares").value = editEntry && editEntry.shares != null ? editEntry.shares : "";
-  document.getElementById("fPrice1").value = editEntry && editEntry.type === "purchase" ? editEntry.price : "";
+  document.getElementById("fShares").value = editEntry && editEntry.shares != null ? Math.abs(editEntry.shares) : "";
+  document.getElementById("fPrice1").value = editEntry && isTrade(editEntry) ? editEntry.price : "";
   divSharesTouched = !!editEntry;
   const eligibleShares = updateDivSharesHint();
   document.getElementById("fDivShares").value = editEntry && editEntry.type === "dividend" && editEntry.shares != null
@@ -1750,7 +1873,8 @@ function openForm(type, editEntry){
 
   const hint = document.getElementById("lastPurchaseHint");
   if(!editEntry && type === "purchase"){
-    const lastPurchase = [...sortedEntries()].reverse().find(e => e.type === "purchase");
+    const lastPurchase = [...sortedEntries()].reverse().find(e => e.type === "purchase" && !isSale(e));
+    hint.dataset.ready = lastPurchase ? "1" : "";
     if(lastPurchase){
       hint.style.display = "flex";
       hint.innerHTML = `<span>前回: ${lastPurchase.shares}口 × ${fmtYen(lastPurchase.price)}</span><button type="button" id="useLastBtn">同じ値を使う</button>`;
@@ -1762,8 +1886,10 @@ function openForm(type, editEntry){
       hint.style.display = "none";
     }
   } else {
+    hint.dataset.ready = "";
     hint.style.display = "none";
   }
+  if(type === "purchase") setTradeSide(editEntry && isSale(editEntry) ? "sell" : "buy");
 
   overlay.style.display = "flex";
 }
@@ -1774,6 +1900,7 @@ document.querySelectorAll(".src-btn").forEach(b=>{
     document.querySelectorAll(".src-btn").forEach(x=> x.classList.toggle("active", x===b));
   };
 });
+document.querySelectorAll(".side-btn").forEach(b => b.onclick = ()=> setTradeSide(b.dataset.side));
 document.getElementById("navUpdateBtn").onclick = ()=> openForm("nav");
 document.getElementById("tabPurchase").onclick = ()=>{
   ledgerTab = "purchase";
@@ -1803,23 +1930,44 @@ document.getElementById("modal").onsubmit = (e)=> e.preventDefault();
 
 function readFormFields(){
   const date = document.getElementById("fDate").value;
+  if(!isRealDate(date)) return { error: "日付を入力してください" };
+  if(date > todayISO()) return { error: "未来の日付は記録できません。日付を確かめてください" };
   const fields = { date };
   if(formType==="purchase"){
     const shares = parseFloat(document.getElementById("fShares").value);
     const price = parseFloat(document.getElementById("fPrice1").value);
     if(!shares || !price) return { error: "口数と単価を入力してください" };
-    fields.shares = shares; fields.price = price; fields.source = purchaseSource;
+    if(shares < 0) return { error: "口数は1以上で入力してください。売った分は「売却」で記録できます" };
+    if(price < 0) return { error: "単価は1円以上で入力してください" };
+    fields.shares = shares; fields.price = price;
+    if(tradeSide === "sell") fields.type = "sale"; else fields.source = purchaseSource;
   } else if(formType==="dividend"){
     const divShares = parseFloat(document.getElementById("fDivShares").value);
     const perUnit = parseFloat(document.getElementById("fDivPerUnit").value);
     if(!divShares || !perUnit) return { error: "口数と一口あたり分配金を入力してください" };
+    if(divShares < 0 || perUnit < 0) return { error: "口数と分配金は0より大きい数で入力してください" };
     fields.shares = divShares; fields.perUnit = perUnit; fields.amount = Math.round(divShares * perUnit * 100) / 100;
   } else {
     const price = parseFloat(document.getElementById("fPrice2").value);
     if(!price) return { error: "株価を入力してください" };
+    if(price < 0) return { error: "株価は1円以上で入力してください" };
     fields.price = price;
   }
   return { fields };
+}
+
+// 売却の口数が、その時点の保有を超えないか確かめる。超えるときは理由を返す
+function checkHoldings(before, after, entry){
+  if(!isTrade(entry) || !breaksSales(before, after)) return null;
+  if(entry.type !== "sale") return "この内容にすると、あとの売却の口数が足りなくなります";
+  const held = holdingsAsOf(before.filter(e => e.id !== entry.id).sort(byDate), entry.date).shares;
+  return held < entry.shares
+    ? `${fmtMD(new Date(entry.date + "T00:00:00"))}時点の保有は${held}口なので、${entry.shares}口は売れません`
+    : "この日に売ると、あとの売却の口数が足りなくなります";
+}
+function showFormError(text){
+  const el = document.getElementById("formErr");
+  el.textContent = text; el.style.display = "block";
 }
 
 function dedupeNav(list, entry){
@@ -1834,6 +1982,8 @@ function handleSave(generateDraft){
   let entry = { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), type: formType, ...fields };
 
   syncEntries();
+  const shortage = checkHoldings(entries, [...entries, entry], entry);
+  if(shortage){ showFormError(shortage); return; }
   entries.push(entry);
   if(formType === "nav") entries = dedupeNav(entries, entry);
   save();
@@ -1857,7 +2007,10 @@ document.getElementById("updateBtn").onclick = ()=>{
   syncEntries();
   const edited = { id: editingId, type: formType, ...fields };
   // 編集中に別の画面で消されていたときは、入力した内容を失わないよう足し直す
-  entries = entries.some(e => e.id === editingId) ? entries.map(e => e.id === editingId ? edited : e) : [...entries, edited];
+  const next = entries.some(e => e.id === editingId) ? entries.map(e => e.id === editingId ? edited : e) : [...entries, edited];
+  const shortage = checkHoldings(entries, next, edited);
+  if(shortage){ showFormError(shortage); return; }
+  entries = next;
   if(formType === "nav"){
     const updated = entries.find(e => e.id === editingId);
     entries = dedupeNav(entries, updated);
@@ -1869,10 +2022,7 @@ document.getElementById("updateBtn").onclick = ()=>{
 
 document.getElementById("deleteInModalBtn").onclick = ()=>{
   if(!confirm("この記録を削除しますか？")) return;
-  syncEntries();
-  entries = entries.filter(e => e.id !== editingId);
-  save();
-  render();
+  if(!deleteEntry(editingId)) return;
   overlay.style.display = "none";
 };
 
@@ -1893,7 +2043,7 @@ function buildSnapshotDraft(){
   if(s.valuation != null) lines.push(`評価額: ${fmtYen(s.valuation)}`);
   if(s.unrealizedPL != null){
     const pct = s.plPct != null ? `(${s.plPct>=0?"+":""}${s.plPct.toFixed(1)}%)` : "";
-    lines.push(`評価損益: ${s.unrealizedPL>=0?"+":""}${fmtYen(s.unrealizedPL)} ${pct}`);
+    lines.push(`評価損益: ${fmtSignedYen(s.unrealizedPL)} ${pct}`);
   }
   if(s.latestNav != null) lines.push(`株価: ${fmtYen(s.latestNav)}`);
   lines.push(`累計分配金: ${fmtYen(s.totalDividends)}`);
@@ -1911,6 +2061,13 @@ document.getElementById("snapshotPostBtn").onclick = ()=>{
 // ===== パッチノート =====
 // 更新時は先頭に { v, date, items } を足し、APP_VERSION を同じ値にする
 const PATCH_NOTES = [
+  { v: "1.12.0", date: "2027-01-02", items: [
+    "売却を記録できるようにしました(「＋ 売買」から「売却」を選びます。売却の損益は平均取得単価から計算します)",
+    "日付が空、未来の日付、マイナスの口数や金額は、保存の前に止めるようにしました",
+    "朝9時前に記録を開いても、今日の日付が入るようにしました",
+    "一番上の株価に「12/30時点」のように日付を出しました",
+    "一番上の画面のオレンジ色を控えめにしました"
+  ]},
   { v: "1.11.0", date: "2027-01-02", items: [
     "書き出したデータを読み込めるようにしました(ページ最下部の「データを読み込む(復元)」から。機種変更やデータ削除のあとに元に戻せます)",
     "アプリとChromeのタブなど、2か所で開いていても記録が消えないようにしました",
@@ -2090,6 +2247,7 @@ function buildExportData(){
     },
     counts: {
       purchase: list.filter(e=>e.type==="purchase").length,
+      sale: list.filter(e=>e.type==="sale").length,
       dividend: list.filter(e=>e.type==="dividend").length,
       nav: list.filter(e=>e.type==="nav").length
     },
@@ -2099,7 +2257,7 @@ function buildExportData(){
 function exportJsonText(){ return JSON.stringify(buildExportData(), null, 2); }
 function openExport(){
   const d = buildExportData();
-  document.getElementById("exSub").textContent = `購入 ${d.counts.purchase}件 / 分配金 ${d.counts.dividend}件 / 株価 ${d.counts.nav}件`;
+  document.getElementById("exSub").textContent = `購入 ${d.counts.purchase}件 / ${d.counts.sale ? `売却 ${d.counts.sale}件 / ` : ""}分配金 ${d.counts.dividend}件 / 株価 ${d.counts.nav}件`;
   document.getElementById("exMsg").textContent = "";
   document.getElementById("exOverlay").classList.add("show");
 }
@@ -2165,6 +2323,9 @@ function cleanEntry(e, usedIds){
     if(!num(e.shares) || !num(e.price)) return null;
     out.shares = e.shares; out.price = e.price;
     if(e.source === "cash" || e.source === "reinvest") out.source = e.source;
+  } else if(e.type === "sale"){
+    if(!num(e.shares) || !num(e.price) || e.shares <= 0) return null;
+    out.shares = e.shares; out.price = e.price;
   } else if(e.type === "dividend"){
     if(!num(e.amount)) return null;
     if(num(e.shares)) out.shares = e.shares;
@@ -2253,8 +2414,9 @@ function readBackup(){
 function summarize(list){
   const c = (t) => list.filter(e => e.type === t).length;
   const last = list.filter(e => e.type !== "nav" && e.date).map(e => e.date).sort().pop();
-  return { purchase: c("purchase") + "件", dividend: c("dividend") + "件", nav: c("nav") + "件",
-    shares: Number(list.filter(e => e.type === "purchase").reduce((s,e)=>s+e.shares, 0).toFixed(4)) + "口", last: last ? last.replace(/-/g, ".") : "なし" };
+  const sorted = [...list].sort(byDate);
+  return { purchase: c("purchase") + "件", sale: c("sale") + "件", dividend: c("dividend") + "件", nav: c("nav") + "件",
+    shares: holdingsAsOf(sorted).shares + "口", last: last ? last.replace(/-/g, ".") : "なし" };
 }
 function imMsg(text, bad){
   const el = document.getElementById("imMsg");
@@ -2279,7 +2441,7 @@ function previewImport(text){
   pendingImport = data;
   syncEntries();
   const now = summarize(entries), next = summarize(data.entries);
-  const rows = [["購入","purchase"],["分配金","dividend"],["株価","nav"],["保有口数","shares"],["最後の購入・分配金","last"]];
+  const rows = [["購入","purchase"],["売却","sale"],["分配金","dividend"],["株価","nav"],["保有口数","shares"],["最後の売買・分配金","last"]];
   const body = document.getElementById("imCompare");
   body.textContent = "";
   rows.forEach(([label, k]) => {
